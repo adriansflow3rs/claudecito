@@ -813,6 +813,7 @@ class Claudecito:
         self.pending = None                # algo que decirte cuando lo mires
         self.heart_until, self.clicks = 0, []
         self.mouse, self.strokes, self.last_startle = (0, 0), [], 0
+        self.queued = self.perm_queued = None              # lo que espera a que cierres su ventana
         self.playing, self.last_music_check = None, 0       # canción que suena ahora
         self.last_question = time.time() - ASK_EVERY + 20 * 60   # primera pregunta a los 20 min
         self.claude_busy = False
@@ -1133,13 +1134,20 @@ class Claudecito:
                                    f'+{max(0, int(self.y + (ROWS - 12) * S - ph))}')
         if self.tag:
             tw, th = self.tag.winfo_reqwidth(), self.tag.winfo_reqheight()
+            lift = 26 if self.pending else 0                    # no tapa el globito de "tengo algo que decirte"
             self.tag.geometry(f'+{min(max(0, int(self.x + self.w / 2 - tw / 2)), self.root.winfo_screenwidth() - tw)}'
-                              f'+{max(0, int(self.y + (ROWS - 12) * S - th - 4))}')
+                              f'+{max(0, int(self.y + (ROWS - 12) * S - th - 4 - lift))}')
         if self.bubble:
             bw, bh = self.bubble.winfo_reqwidth(), self.bubble.winfo_reqheight()
-            # shortcut: el piquito siempre apunta al centro; en el borde de la pantalla queda un poco corrido
-            bx = min(max(0, int(self.x + self.w / 2 - bw / 2)), self.root.winfo_screenwidth() - bw)
+            cx = self.x + self.w / 2
+            bx = min(max(0, int(cx - bw / 2)), self.root.winfo_screenwidth() - bw)
             self.bubble.geometry(f'+{bx}+{max(0, int(self.y + (ROWS - 12) * S - bh))}')
+            tail = getattr(self.bubble, 'tail', None)
+            if tail:                                            # el piquito siempre lo señala, aunque el globo choque con el borde
+                poly, seam, w, h, k = tail
+                tx = min(max(cx - bx, 22), w - 22)
+                self.bubble.c.coords(poly, tx - 8, h - 1, tx + 8, h - 1, tx, h + k)
+                self.bubble.c.coords(seam, tx - 7, h - 1, tx + 7, h - 1)
 
     # ---------- física: camina sobre la barra de tareas y encima de tus ventanas ----------
     def floor(self):
@@ -1186,6 +1194,8 @@ class Claudecito:
                 self.x = min(max(self.x, 0), sw - self.w)
                 self.dir, self.vx = -self.dir, -self.vx
             self.place()
+        if (self.queued or self.perm_queued) and self.t % 10 == 0:
+            self.flush_queue()
         self.squash = max(0, self.squash - 1)
         self.blink = 3 if random.random() < 0.012 else max(0, self.blink - 1)
         self.draw()
@@ -1475,6 +1485,9 @@ class Claudecito:
         """Le habla: globito corto que se escribe letra a letra, aparece suave y se va solo."""
         if self.perm_win:                                       # el permiso de Claude va primero
             return
+        if self.pop_open():                                     # no tapa la ventana que abriste: te lo dice al cerrarla
+            self.queued = (text, secs, title, time.time())
+            return
         self.pending = None
         self.wave_until = self.t + 40
         if self.bubble:
@@ -1496,8 +1509,9 @@ class Claudecito:
         c.config(width=bw + 3, height=bh + tail + 3)
         round_rect(c, 2, 3, bw + 2, bh + 3, r, fill=SHADOW)                       # sombra suave
         round_rect(c, 0, 0, bw, bh, r, fill=SURFACE, outline=LINE)
-        c.create_polygon(bw / 2 - 8, bh - 1, bw / 2 + 8, bh - 1, bw / 2, bh + tail, fill=SURFACE, outline=LINE)
-        c.create_line(bw / 2 - 7, bh - 1, bw / 2 + 7, bh - 1, fill=SURFACE, width=2)  # une el piquito al globo
+        poly = c.create_polygon(bw / 2 - 8, bh - 1, bw / 2 + 8, bh - 1, bw / 2, bh + tail, fill=SURFACE, outline=LINE)
+        seam = c.create_line(bw / 2 - 7, bh - 1, bw / 2 + 7, bh - 1, fill=SURFACE, width=2)  # une el piquito al globo
+        b.c, b.tail = c, (poly, seam, bw, bh, tail)
         c.tag_raise(body)
         if tt:
             c.tag_raise(tt)
@@ -1518,6 +1532,26 @@ class Claudecito:
         write()
         secs = secs or min(9, 3 + len(text) / 20)              # más texto, un poco más de tiempo
         self.root.after(int(secs * 1000 + len(text) * 8), lambda: self.hush(b))
+
+    def pop_open(self):
+        try:
+            return bool(self.pop) and bool(self.pop.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def flush_queue(self):
+        """Al cerrar su ventana: primero el permiso de Claude, después lo que te iba a decir."""
+        if self.pop_open():
+            return
+        if self.perm_queued:
+            ev, where = self.perm_queued
+            self.perm_queued = None
+            self.permission(ev, where)
+        elif self.queued and not self.perm_win:
+            text, secs, title, when = self.queued
+            self.queued = None
+            if time.time() - when < 90:                         # si pasó mucho, ya no importa
+                self.say(text, secs, title)
 
     def hush(self, b):
         if self.bubble is not b:
@@ -1712,6 +1746,10 @@ class Claudecito:
         """Claudecito te cuenta qué permiso pide Claude: un globo con piquito que sale de él y lo sigue.
         Solo informa; se aprueba o rechaza en Claude Code."""
         self.close_perm()
+        if self.pop_open():                                     # no tapa tu ventana: te hace señas y lo muestra al cerrarla
+            self.perm_queued = (ev, where)
+            self.start('wave', 80)
+            return
         if self.bubble:
             self.hush(self.bubble)
         win = self.perm_win = tk.Toplevel(self.root)
@@ -1746,13 +1784,14 @@ class Claudecito:
         win.after(15 * 60 * 1000, lambda w=win: self.perm_win is w and self.close_perm())
 
     def close_perm(self):
+        self.perm_queued = None
         if self.perm_win:
             self.perm_win.destroy(); self.perm_win = None
 
     def live_tag(self):
         """Etiquetita sobre su cabeza con lo que hace Claude ahora ('editando carrito.js')."""
         text = self.doing if self.claude_busy and self.doing and time.time() - self.doing_t < 120 and not self.sleeping else ''
-        if not text or self.bubble or self.perm_win:
+        if not text or self.bubble or self.perm_win or self.pop_open():
             if self.tag:
                 self.tag.destroy(); self.tag = None
             return
@@ -2207,6 +2246,10 @@ class Claudecito:
         win.geometry(f'+{wx}+{wy}')
         win.at = (self.x, self.y)
         if not getattr(win, 'tail', None):
+            if self.bubble:                                     # su ventana manda: nada flota encima
+                self.bubble.destroy(); self.bubble = None
+            if self.tag:
+                self.tag.destroy(); self.tag = None
             round_corners(win)
             t = win.tail = tk.Toplevel(self.root)
             t.overrideredirect(True); t.attributes('-topmost', True)
