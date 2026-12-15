@@ -1410,11 +1410,43 @@ class Claudecito:
                 self.click_job = self.root.after(280, self.single_click)
 
     def single_click(self):
+        """Un toquecito: te dice lo que guardaba o, si no, reacciona distinto cada vez y te da UNA cosa útil."""
         self.click_job = None
-        if not self.reveal():
-            self.start('happy', 30)
-            self.hop(10)
-            self.say(self.reminder())
+        if self.reveal():
+            return
+        if self.state not in ('climb', 'cling'):                # colgado de la pared no se suelta por un clic
+            moves = [m for m in ('jump', 'spin', 'nod', 'shy', 'happy') if m != getattr(self, 'last_move', '')]
+            self.last_move = random.choice(moves)
+            self.start(self.last_move, 30)
+            if self.last_move == 'jump':
+                self.hop(9)
+        if random.random() < 0.3:
+            self.heart_until = self.t + 50
+        lines = self.click_lines()
+        text = next((x for x in lines if x != getattr(self, 'last_click_text', '')), lines[0])
+        self.last_click_text = text
+        self.say(text, 3)
+
+    def click_lines(self):
+        """Lo más útil ahora, en orden: lo que hace Claude, tu uso si va alto, tu siguiente tarea, qué creas."""
+        out = []
+        if self.claude_busy and self.doing and time.time() - self.doing_t < 120:
+            out.append(f'Claude está {self.doing}.')
+        high = next((u for u in self.usage or [] if u['pct'] >= 70), None)
+        if high:
+            out.append(f'Vas en {high["pct"]}% de {high["name"].lower()}; se reinicia {high["resets"]}'
+                       if high.get('resets') else f'Vas en {high["pct"]}% de {high["name"].lower()}.')
+        if self.data['tasks']:
+            out.append(f'Lo siguiente: {short(self.data["tasks"][0], 50)}')
+        if self.pomo_end:
+            out.append(f'Quedan {int((self.pomo_end - time.time()) // 60) + 1} min de enfoque.')
+        s = latest_session()
+        if s:
+            out.append(f'Estamos creando: {short(s["first"], 50)}')
+        name = self.profile().get('name')
+        out += [f'¡Aquí estoy{", " + name if name else ""}!', '¡Hola! ¿Me das una tarea? Clic derecho.',
+                'Me alegra acompañarte.']
+        return out
 
     def chat_click(self, _):
         if self.click_job:
