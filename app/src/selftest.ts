@@ -6,6 +6,7 @@ import * as path from 'path';
 import { ClaudeEvent, EventTail, parseLines } from './events';
 import { niceReset, parseUsage, usageDetails } from './usage';
 import { chatPrompt, clean, latestSession, sessionInfo } from './claude';
+import { load, parseJson, planTasks, today, update } from './data';
 
 assert.deepStrictEqual(parseLines('{"e":"done","t":1}\nroto\n\n{"x":1}\n').map((e) => e.e), ['done']);
 
@@ -65,4 +66,15 @@ fs.writeFileSync(path.join(root, 'C--Users-claudecito-ai', 'b.jsonl'), JSON.stri
 assert.strictEqual(latestSession(root)?.first, 'Crea una tienda', 'ignora las charlas de Claudecito');
 const pr = chatPrompt([['tú', 'hola'], ['yo', '¡Hola!']], '¿en qué íbamos?', { first: 'Crea una tienda', last: 'carrito', cwd: '' }, 'en');
 assert.ok(pr.includes('Usuario: hola') && pr.includes('Crea una tienda') && pr.endsWith('instructions are in Spanish.'));
+// tus datos: se guardan sin pisar lo que la versión en Python ya sabía
+const dfile = path.join(root, 'data.json');
+fs.writeFileSync(dfile, JSON.stringify({ tasks: ['a'], profile: { name: 'Ana' }, theme: 'dark' }));
+update((d) => d.tasks.push('b'), dfile);
+assert.deepStrictEqual(load(dfile), { tasks: ['a', 'b'], profile: { name: 'Ana' }, theme: 'dark' });
+assert.deepStrictEqual(load(path.join(root, 'no-existe.json')), { tasks: [] });
+assert.strictEqual(today(new Date(2026, 0, 5)), '2026-01-05');
+assert.deepStrictEqual(parseJson('claro: {"message": "¡Va!", "tasks": ["x"]} listo'), { message: '¡Va!', tasks: ['x'] });
+assert.strictEqual(parseJson('sin json'), null);
+assert.deepStrictEqual(planTasks({ tasks: [' uno ', '', 'dos', 'tres', 'cuatro', 'cinco'] }, 'p'), ['uno', 'dos', 'tres', 'cuatro']);
+assert.deepStrictEqual(planTasks(null, 'mi plan'), ['mi plan']);
 console.log('ok');

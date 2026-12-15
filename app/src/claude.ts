@@ -76,6 +76,13 @@ export function context(s: Session | null, now = new Date()): string {
 
 export type Turn = [who: 'tú' | 'yo', text: string];
 
+export function planPrompt(plan: string, s: Session | null, lang: Lang): string {
+  return PERSONA + context(s) + `El usuario te acaba de decir qué hará hoy: "${plan}". Responde SOLO con un JSON así: ` +
+    '{"message": "frase motivadora muy corta (máximo 12 palabras) que mencione su plan", ' +
+    '"tasks": ["2 a 4 tareas concretas, máximo 6 palabras cada una"]}' +
+    (lang === 'en' ? '\n\nWrite the message and tasks in English.' : '');
+}
+
 export function chatPrompt(history: Turn[], q: string, s: Session | null, lang: Lang): string {
   const talk = history.slice(-6).map(([w, t]) => `${w === 'tú' ? 'Usuario' : 'Tú'}: ${t}\n`).join('');
   return PERSONA + context(s) + (talk ? `Conversación hasta ahora:\n${talk}\n` : '') +

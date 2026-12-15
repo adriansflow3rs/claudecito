@@ -6,7 +6,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { EVENTS, EventTail } from './events';
 import { fetchUsage, Usage } from './usage';
-import { askClaude, chatPrompt, latestSession, Turn } from './claude';
+import { askClaude, chatPrompt, latestSession, planPrompt, Turn } from './claude';
+import { load, parseJson, planTasks, today, update } from './data';
 
 let win: BrowserWindow | null = null;
 
@@ -37,8 +38,20 @@ ipcMain.on('click-through', (_e, on: boolean) => win?.setIgnoreMouseEvents(on, {
 
 ipcMain.on('quit', () => app.quit());
 ipcMain.handle('session', () => latestSession());
+const lang = () => (app.getLocale().startsWith('es') ? 'es' : 'en');
+ipcMain.handle('data', () => { const d = load(); return { tasks: d.tasks, day: d.day, name: d.profile?.name || '' }; });
+ipcMain.handle('task-add', (_e, t: string) => update((d) => { if (t.trim() && !d.tasks.includes(t.trim())) d.tasks.push(t.trim()); }).tasks);
+ipcMain.handle('task-done', (_e, t: string) => update((d) => { d.tasks = d.tasks.filter((x) => x !== t); }).tasks);
+ipcMain.handle('plan', async (_e, plan: string) => {
+  update((d) => { d.day = { date: today(), plan }; });
+  if (!plan.trim()) return null;
+  const ans = parseJson(await askClaude(planPrompt(plan, latestSession(), lang())));
+  const tasks = planTasks(ans, plan);
+  update((d) => { for (const t of tasks) if (!d.tasks.includes(t)) d.tasks.push(t); });
+  return { message: typeof ans?.message === 'string' ? ans.message : '', tasks };
+});
 ipcMain.handle('chat', (_e, history: Turn[], q: string) =>
-  askClaude(chatPrompt(history, q, latestSession(), app.getLocale().startsWith('es') ? 'es' : 'en')));
+  askClaude(chatPrompt(history, q, latestSession(), lang())));
 ipcMain.on('focus-window', () => win?.focus());                          // para cerrar su menú cuando haces clic afuera
 
 let usage: { at: number; data: Usage | null; pending?: Promise<Usage | null> } = { at: 0, data: null };

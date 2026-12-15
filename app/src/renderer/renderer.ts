@@ -14,6 +14,10 @@ declare global {
       usage(fresh?: boolean): Promise<Usage | null>;
       session(): Promise<{ first: string; last: string; cwd: string } | null>;
       chat(history: [string, string][], q: string): Promise<string | null>;
+      data(): Promise<{ tasks: string[]; day?: { date: string; plan: string }; name: string }>;
+      addTask(t: string): Promise<string[]>;
+      doneTask(t: string): Promise<string[]>;
+      plan(p: string): Promise<{ message: string; tasks: string[] } | null>;
       focusClaude(): void;
     };
   }
@@ -317,6 +321,8 @@ function openMenu() {
   const items: MenuItem[] = [
     ['\uE81C', '¿En qué íbamos?', '', remind],
     ['\uE8BD', 'Hablar', '', openChat],
+    ['\uE9D5', 'Tus tareas', tasks.length ? String(tasks.length) : '', openTasks],
+    ['\uE706', 'Plan de hoy', '', greet],
     ['\uE9D2', 'Tu uso de Claude', usage ? `${usage.limits[0].pct}%` : '', openUsage],
     'Cuidarte',
     quiet() ? ['\uE708', 'Volver a molestar', `${left} min`, () => { quietUntil = 0; start('jump', 24); say('¡Volví! Te hago compañía otra vez.', 3); }]
@@ -419,6 +425,82 @@ function openChat() {
   panelEl.append(log, form);
   render(); grow(); openPanel();
   setTimeout(() => input.focus(), 60);
+}
+
+// ---------- tus tareas y el plan del día ----------
+let tasks: string[] = [];
+api.data().then((d) => {
+  tasks = d.tasks;
+  const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (d.day?.date !== day) setTimeout(greet, 2500);    // el primer saludo del día pregunta tu plan
+});
+
+/** Caja de escribir como la de Claude, con su botón. */
+function composer(placeholder: string, icon: string, onSend: (text: string) => void) {
+  const form = el('form', 'composer') as HTMLFormElement;
+  const input = document.createElement('textarea');
+  input.rows = 1; input.placeholder = T(placeholder); input.maxLength = 300;
+  const send = el('button', 'send icon', icon) as HTMLButtonElement;
+  send.type = 'submit';
+  const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(110, input.scrollHeight)}px`; send.disabled = !input.value.trim(); };
+  input.addEventListener('input', grow);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+  form.addEventListener('submit', (e) => { e.preventDefault(); const t = input.value.trim(); if (t) { input.value = ''; grow(); onSend(t); } });
+  form.append(input, send);
+  setTimeout(() => { grow(); input.focus(); }, 60);   // medir cuando ya está en pantalla
+  return form;
+}
+
+function openTasks() {
+  setKind(panelEl, 'tasks');
+  const head = header('Tus tareas', '', () => closePanel());
+  const list = el('div', 'list');
+  const render = () => {
+    head.querySelector('.title')!.textContent = tasks.length ? `${T('Tus tareas')}  ·  ${tasks.length}` : T('Tus tareas');
+    list.replaceChildren(...(tasks.length ? tasks.map((t) => {
+      const row = el('button', 'task');
+      row.append(el('span', 'icon check', '\uE739'), el('span', 'text'));
+      row.lastChild!.textContent = t;
+      row.addEventListener('click', async () => {
+        row.classList.add('done'); row.firstChild!.textContent = '\uE73A';
+        start('jump', 24);
+        say(['¡Bien hecho!', '¡Una menos!', '¡Eres una máquina!'][rand(3)], 3);
+        await new Promise((r) => setTimeout(r, 450));
+        tasks = await api.doneTask(t);
+        if (panelEl.classList.contains('tasks')) render();
+      });
+      return row;
+    }) : [el('p', 'note', 'Todo listo. Agrega una tarea abajo.')]));
+  };
+  const add = composer('Agrega una tarea', '\uE710', async (t) => { tasks = await api.addTask(t); render(); });
+  panelEl.replaceChildren(head, list, add);
+  render(); openPanel();
+}
+
+async function greet() {
+  const d = await api.data(), h = new Date().getHours();
+  const hello = (h < 12 ? '¡Buenos días' : h < 19 ? '¡Buenas tardes' : '¡Buenas noches') + (d.name ? `, ${d.name}!` : '!');
+  const s = await api.session();
+  setKind(panelEl, 'choice');
+  const box = composer('Escribe tu respuesta', '\uE724', async (plan) => {
+    closePanel(false);
+    start('think', 400);
+    const got = await api.plan(plan);
+    start('jump', 24);
+    tasks = (await api.data()).tasks;
+    const n = got?.tasks.length || 0;
+    say(`${got?.message || '¡Me encanta ese plan! Vamos con todo.'}\n✓ ${n} ${n === 1 ? 'tarea' : 'tareas'} en tu lista`, 9);
+  });
+  const no = el('button', 'link', 'Ahora no');
+  no.addEventListener('click', () => { closePanel(false); api.plan(''); say('¡Va! Aquí estoy si me necesitas.', 4); });
+  const foot = el('div', 'foot');
+  foot.append(no);
+  panelEl.replaceChildren(header(hello, '', () => closePanel()),
+    el('p', 'ask', ['¿En qué trabajaremos hoy?', '¿Qué tienes preparado para hoy?'][rand(2)]));
+  if (s) panelEl.append(el('p', 'note', `La última vez estábamos en: ${short(s.first, 90)}`));
+  panelEl.append(box, foot);
+  pet.waveUntil = pet.t + 60;
+  openPanel();
 }
 
 // ---------- bucle ----------
