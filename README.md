@@ -14,7 +14,7 @@
 It is built entirely on Claude Code hooks and the `claude` CLI. Nothing in Claude Code needs to change.
 
 > [!NOTE]
-> A concept proposal by a Claude Code user, with a working Windows prototype. Not an official Anthropic product. The interface is in Spanish.
+> A concept proposal by a Claude Code user, with a working Windows prototype. Not an official Anthropic product. The interface is in Spanish or English.
 
 ## See it
 
@@ -69,7 +69,15 @@ Then it **suggests good things to do**, at the right moment:
 
 It asks at most a few questions a day, you can skip any of them, and "Lo que sé de ti" shows everything it knows, with a button to forget it all. It all stays on your computer.
 
-It also walks around your desktop, climbs your windows, and follows the Windows light or dark theme.
+## Playful, never in the way
+
+- **Lives on your desktop.** It walks, climbs the sides of any window like a little spider, hangs there and jumps down. It chases your mouse, plays with a ball, watches a butterfly, and gets dizzy after a big fall. Stroke it with the mouse and it blushes.
+- **Each click is different.** A single click makes it react and tell you one useful thing: what Claude is doing, your usage, your next task.
+- **Gets out of the way.** Its speech bubbles wait while one of its windows is open and never overlap. It hides when a game, video or presentation is in full screen, and **Do not disturb** keeps it quiet for 15 minutes, 30 minutes, 1 hour or 2 hours. Claude's permission requests still show.
+- **Your way.** Settings for how much it moves and talks, climbing, playing with your mouse, optional sounds, outfits and language. It wears a Santa hat in December and headphones while your music plays.
+- **Celebrates with you.** Small achievements for commits in a day and days in a row building with Claude.
+- **Remembers your episode.** When the page title says it, it knows where you left off in your series and suggests the next one.
+- **Spanish or English**, following Windows or your choice in Settings. It also follows the Windows light or dark theme and works across several monitors.
 
 ## Try it
 
