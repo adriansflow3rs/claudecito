@@ -1,0 +1,18 @@
+{
+  "name": "claudecito",
+  "version": "0.4.0",
+  "description": "Claudecito: the Claude Code mascot as a desktop companion",
+  "main": "dist/main.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && node -e \"require('fs').cpSync('src/renderer/static','dist/renderer',{recursive:true})\"",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node dist/selftest.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.7.0",
+    "typescript": "^7.0.2"
+  }
+}

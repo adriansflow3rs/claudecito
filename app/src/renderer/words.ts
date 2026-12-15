@@ -1,0 +1,51 @@
+// Textos en español, con su versión en inglés si tu Windows está en inglés.
+const EN_LANG = !navigator.language.toLowerCase().startsWith('es');
+
+const EN: Record<string, string> = {
+  'Claude te pide permiso': 'Claude needs your permission',
+  'Apruébalo o recházalo en Claude Code.': 'Approve or deny it in Claude Code.',
+  'Cerrar': 'Close', 'Ir a Claude Code': 'Go to Claude Code',
+  '¡Commit! 🎉': 'Commit! 🎉', 'Tests en verde ✓': 'Tests are green ✓',
+  'Tests en rojo. Lo sacamos juntos 💪': "Tests are red. We'll fix it together 💪",
+  '¡Ay, me da cosquillas!': 'Hey, that tickles!', '¡Hola! Soy Claudecito': "Hi! I'm Claudecito",
+  '¡Hola! Aquí estoy.': "Hi! I'm here.", 'Me alegra acompañarte.': 'Happy to keep you company.',
+  'Vas muy bien. ¡Sigue así!': "You're doing great. Keep it up!", 'Hecho es mejor que perfecto.': 'Done is better than perfect.',
+};
+const PATTERNS: [RegExp, string][] = [
+  [/^Claude está /, 'Claude is '], [/^¡Claude terminó! ✓/, 'Claude is done! ✓'], [/^Claude te necesita 👋/, 'Claude needs you 👋'],
+  [/^Quiere /, 'It wants to '], [/\bcorrer un comando\b/, 'run a command'], [/\babrir una página\b/, 'open a page'],
+  [/\bbuscar en internet\b/, 'search the web'], [/\bpedir ayuda a otro agente\b/, 'ask another agent for help'],
+  [/\bhacerte una pregunta\b/, 'ask you a question'], [/\bmostrarte su plan\b/, 'show you its plan'],
+  [/\busar una herramienta\b/, 'use a tool'], [/\beditar\b/, 'edit'], [/\bescribir\b/, 'write'], [/\bleer\b/, 'read'], [/\busar\b/, 'use'],
+  [/\bun archivo\b/, 'a file'],
+  [/\bcorriendo los tests\b/, 'running the tests'], [/\bbuscando en el código\b/, 'searching the code'],
+  [/\bbuscando en internet\b/, 'searching the web'], [/\busando la terminal\b/, 'using the terminal'],
+  [/\bhaciendo un commit\b/, 'making a commit'], [/\bordenando sus pendientes\b/, 'organizing its to-dos'],
+  [/\bpidiendo ayuda a otro agente\b/, 'asking another agent for help'], [/\bhaciéndote una pregunta\b/, 'asking you a question'],
+  [/\bmostrándote su plan\b/, 'showing you its plan'], [/\busando una conexión\b/, 'using a connection'],
+  [/\beditando\b/, 'editing'], [/\bleyendo\b/, 'reading'], [/\busando\b/, 'using'], [/\btrabajando\b/, 'working'],
+];
+
+/** El texto en el idioma de tu Windows. */
+export function T(s: string): string {
+  if (!EN_LANG) return s;
+  return s.split('\n').map((line) => EN[line] ?? PATTERNS.reduce((acc, [re, rep]) => acc.replace(re, rep), line)).join('\n');
+}
+
+const ASKS: Record<string, string> = {
+  Bash: 'correr un comando', PowerShell: 'correr un comando', Edit: 'editar {f}', MultiEdit: 'editar {f}', Write: 'escribir {f}',
+  NotebookEdit: 'editar {f}', Read: 'leer {f}', WebFetch: 'abrir una página', WebSearch: 'buscar en internet',
+  Task: 'pedir ayuda a otro agente', Agent: 'pedir ayuda a otro agente', AskUserQuestion: 'hacerte una pregunta',
+  ExitPlanMode: 'mostrarte su plan',
+};
+
+/** Qué quiere hacer Claude, para la tarjeta de permiso: "correr un comando", "editar carrito.py". */
+export function askWords(ev: { tool?: string; what?: string; detail?: string }): string {
+  const isShell = ev.tool === 'Bash' || ev.tool === 'PowerShell';
+  const f = !isShell ? (ev.detail || '').split(/[\\/]/).pop() : '';
+  const ask = ASKS[ev.tool || ''];
+  if (ask) return ask.replace('{f}', f || 'un archivo');
+  return (ev.what || 'trabajando').replace('usando', 'usar').replace('trabajando', 'usar una herramienta');
+}
+
+export const doingWords = (doing: string) => doing;

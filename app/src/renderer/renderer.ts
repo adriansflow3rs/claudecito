@@ -1,0 +1,290 @@
+// La mascota: lógica a 20 pasos por segundo (como la versión en Python) y dibujo a 60 cuadros, suavizado entre pasos.
+import { petRows, PAL, S, COLS } from './sprite.js';
+import { T, askWords, doingWords } from './words.js';
+
+interface ClaudeEvent { e: string; tool?: string; what?: string; detail?: string; cwd?: string; t: number }
+declare global {
+  interface Window {
+    claudecito: {
+      onEvent(cb: (ev: ClaudeEvent) => void): void;
+      setClickThrough(on: boolean): void;
+      menu(): void;
+      focusClaude(): void;
+    };
+  }
+}
+const api = window.claudecito;
+
+const TICK = 50, GRAVITY = 1.3, WALK = 2.5;
+const W = COLS * S, H = 14 * S;                       // el canvas: 18 x 14 pixeles de mascota
+const canvas = document.getElementById('pet') as HTMLCanvasElement;
+const ctx = canvas.getContext('2d')!;
+const tagEl = document.getElementById('tag')!;
+const bubbleEl = document.getElementById('bubble')!;
+const bubbleText = bubbleEl.querySelector('.text')!;
+const permEl = document.getElementById('perm')!;
+
+// ---------- estado ----------
+export const pet = {
+  x: 200, y: 0, vx: 0, vy: 0, px: 200, py: 0,        // x, y = esquina de arriba del canvas; px, py = paso anterior
+  dir: 1, state: 'idle', until: 60, t: 0, t0: 0,
+  dragging: false, blinkUntil: 0, squashUntil: 0, waveUntil: 0,
+  busy: false, doing: '', doingAt: 0,
+};
+const floorY = () => window.innerHeight - H + S;      // la fila de sombra queda bajo sus pies
+const onGround = () => pet.y >= floorY() - 0.5;
+
+function start(state: string, ticks: number) {
+  pet.state = state; pet.until = pet.t + ticks; pet.t0 = pet.t;
+  if (state === 'jump' && onGround()) pet.vy = -13;
+}
+
+const WEIGHTS: Record<string, number> = { idle: 2, walk: 3, sit: 1, look: 0.8, wave: 0.4, jump: 0.3, spin: 0.3, nod: 0.3, shy: 0.2 };
+function think() {
+  let r = Math.random() * Object.values(WEIGHTS).reduce((a, b) => a + b, 0);
+  const pick = Object.keys(WEIGHTS).find((k) => (r -= WEIGHTS[k]) < 0) || 'idle';
+  if (pick === 'walk') pet.dir = Math.random() < 0.5 ? -1 : 1;
+  const ticks: Record<string, number> = { idle: 60 + rand(80), walk: 40 + rand(70), sit: 100 + rand(120), look: 60 };
+  start(pick, ticks[pick] ?? 30 + rand(10));
+}
+const rand = (n: number) => Math.floor(Math.random() * n);
+
+// ---------- un paso de lógica ----------
+function step() {
+  pet.px = pet.x; pet.py = pet.y; pet.t++;
+  if (pet.t > pet.blinkUntil + 60 && Math.random() < 0.02) pet.blinkUntil = pet.t + 3;
+  if (pet.dragging) return;
+  if (pet.t >= pet.until) think();
+
+  const floor = floorY();
+  if (!onGround() || pet.vy < 0) {                    // en el aire: cae
+    pet.vy += GRAVITY;
+    pet.y = Math.min(floor, pet.y + pet.vy);
+    pet.x += pet.vx;
+    if (pet.y >= floor) {                             // aterriza
+      if (pet.vy > 8) pet.squashUntil = pet.t + 3;
+      pet.vy = 0; pet.vx = 0;
+    }
+  } else if (pet.state === 'walk') {
+    pet.x += pet.dir * WALK;
+  }
+  const maxX = window.innerWidth - W;
+  if (pet.x < 0 || pet.x > maxX) {                    // rebota en el borde de la pantalla
+    pet.x = Math.max(0, Math.min(maxX, pet.x));
+    pet.dir = pet.x <= 0 ? 1 : -1; pet.vx = -pet.vx * 0.5;
+  }
+}
+
+// ---------- dibujo ----------
+function draw(alpha: number) {
+  const x = pet.px + (pet.x - pet.px) * alpha, y = pet.py + (pet.y - pet.py) * alpha;
+  canvas.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  const ground = onGround() && !pet.dragging;
+  const moving = pet.state === 'walk' && ground;
+  const rows = petRows({
+    state: pet.state, t: pet.t, dir: pet.dir, dragging: pet.dragging, falling: pet.vy > 3 && !pet.dragging,
+    blink: pet.t < pet.blinkUntil, moving, squash: pet.t < pet.squashUntil,
+    waving: pet.t < pet.waveUntil, look: lookDir(x),
+  });
+  const t = pet.t;
+  let bob = 0;
+  if (moving) bob = (t >> 1) % 2 ? 3 : 0;
+  else if (pet.state === 'nod' && ground) bob = Math.floor(t / 4) % 2 ? 4 : 0;
+  else if (ground) bob = Math.floor(t / 18) % 2 ? 2 : 0;   // respira
+  ctx.clearRect(0, 0, W, H);
+  const top = (13 - rows.length) * S - bob;
+  if (ground) {                                       // sombrita
+    ctx.fillStyle = 'rgba(0,0,0,.16)';
+    ctx.beginPath(); ctx.ellipse(W / 2, 13 * S + 1, 7 * S, S * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
+    if (ch === '.') return;
+    ctx.fillStyle = PAL[ch]; ctx.fillRect(rx * S, top + ry * S, S, S);
+  }));
+  if (pet.state === 'jump' || (pet.state === 'happy' && t % 20 < 10)) sparkle(t);
+  placeOverlays(x, y);
+}
+
+let mouseX = -1, mouseY = -1;
+function lookDir(x: number) {
+  if (pet.state === 'idle' && mouseX >= 0) {
+    const dx = mouseX - (x + W / 2);
+    return dx < -40 ? -1 : dx > 40 ? 1 : 0;
+  }
+  if (pet.state === 'look') return [-1, 0, 1, 0][Math.floor(pet.t / 15) % 4];
+  if (pet.state === 'spin') return [-1, 1][Math.floor(pet.t / 4) % 2];
+  if (pet.state === 'walk') return pet.dir;
+  return 0;
+}
+
+function sparkle(t: number) {                         // brillitos de alegría
+  ctx.fillStyle = '#f2c94c';
+  const k = t % 8 < 4;
+  ctx.fillRect(k ? 1 * S : 0, k ? 1 * S : 2 * S, S, S);
+  ctx.fillRect(k ? 16 * S : 17 * S, k ? 2 * S : 0, S, S);
+}
+
+// ---------- globos sobre su cabeza ----------
+const GAP = 10;
+function placeOverlays(x: number, y: number) {
+  const cx = x + W / 2, headY = y + 4 * S;
+  let above = headY - GAP;
+  for (const el of [permEl, bubbleEl, tagEl]) {
+    if (!el.classList.contains('on')) continue;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2));
+    const top = Math.max(8, above - h);
+    el.style.left = `${left}px`; el.style.top = `${top}px`;
+    el.style.setProperty('--tail', `${Math.max(16, Math.min(w - 16, cx - left))}px`);
+    above = top - 8;
+  }
+}
+
+let bubbleTimer = 0, typeTimer = 0, queued: [string, number] | null = null;
+export function say(text: string, secs = 4) {
+  text = T(text);
+  if (permEl.classList.contains('on')) { queued = [text, secs]; return; }   // el permiso va primero
+  clearTimeout(bubbleTimer); clearInterval(typeTimer);
+  tagEl.classList.remove('on');
+  bubbleText.textContent = '';
+  bubbleEl.classList.add('on');
+  let i = 0;
+  typeTimer = window.setInterval(() => {               // se escribe letra a letra
+    bubbleText.textContent = text.slice(0, ++i);
+    if (i >= text.length) clearInterval(typeTimer);
+  }, 16);
+  bubbleTimer = window.setTimeout(() => { bubbleEl.classList.remove('on'); updateTag(); }, secs * 1000 + text.length * 16);
+}
+
+function updateTag() {
+  const show = pet.busy && pet.doing && Date.now() - pet.doingAt < 120_000 &&
+    !bubbleEl.classList.contains('on') && !permEl.classList.contains('on');
+  if (show) tagEl.innerHTML = `${SPARK}<span></span>`, (tagEl.querySelector('span')!.textContent = T(doingWords(pet.doing)));
+  tagEl.classList.toggle('on', !!show);
+}
+
+const SPARK = `<svg class="spark" width="14" height="14" viewBox="-7 -7 14 14">${[0, 45, 90, 135, 180, 225, 270, 315]
+  .map((a) => `<line x1="0" y1="0" x2="0" y2="-6" stroke="#d97757" stroke-width="1.7" stroke-linecap="round" transform="rotate(${a})"/>`)
+  .join('')}</svg>`;
+
+function permission(ev: ClaudeEvent) {
+  clearTimeout(bubbleTimer); clearInterval(typeTimer);
+  bubbleEl.classList.remove('on'); tagEl.classList.remove('on');
+  const where = project(ev.cwd);
+  permEl.innerHTML = `<header>${SPARK}<span class="title"></span></header><div class="where"></div>
+    <p class="ask"></p>${ev.detail ? '<pre></pre>' : ''}<div class="hint"></div>
+    <div class="row"><button class="close"></button><button class="primary go"></button></div>`;
+  permEl.querySelector('.title')!.textContent = T('Claude te pide permiso');
+  permEl.querySelector('.where')!.textContent = where;
+  permEl.querySelector('.ask')!.textContent = T('Quiere ' + askWords(ev));
+  if (ev.detail) permEl.querySelector('pre')!.textContent = ev.detail.slice(0, 400);
+  permEl.querySelector('.hint')!.textContent = T('Apruébalo o recházalo en Claude Code.');
+  permEl.querySelector('.close')!.textContent = T('Cerrar');
+  permEl.querySelector('.go')!.textContent = T('Ir a Claude Code');
+  permEl.querySelector('.close')!.addEventListener('click', closePerm);
+  permEl.querySelector('.go')!.addEventListener('click', () => { closePerm(); api.focusClaude(); });
+  permEl.classList.add('on');
+  permAt = Date.now();
+  pet.waveUntil = pet.t + 40; start('idle', 200);
+}
+let permAt = 0;
+function closePerm() {
+  permEl.classList.remove('on');
+  setHit(false);
+  if (queued) { const [t, s] = queued; queued = null; setTimeout(() => say(t, s), 300); } else updateTag();
+}
+
+const project = (cwd?: string) => (cwd || '').split(/[\\/]/).filter(Boolean).pop() || '';
+
+// ---------- avisos de Claude Code ----------
+api.onEvent((ev) => {
+  const after = Date.now() - permAt > 1500;
+  if (permEl.classList.contains('on') && after && ['tool', 'done', 'busy'].includes(ev.e)) closePerm();   // ya respondiste
+  switch (ev.e) {
+    case 'busy': pet.busy = true; pet.doing = ''; break;
+    case 'tool': pet.busy = true; pet.doing = ev.what || ''; pet.doingAt = Date.now(); break;
+    case 'perm': permission(ev); break;
+    case 'need': if (!permEl.classList.contains('on')) { pet.waveUntil = pet.t + 40; say('Claude te necesita 👋\n' + project(ev.cwd), 5); } break;
+    case 'done': pet.busy = false; start('jump', 24); say('¡Claude terminó! ✓\n' + project(ev.cwd), 4); break;
+    case 'commit': start('jump', 24); say('¡Commit! 🎉', 3); break;
+    case 'tests_ok': start('jump', 24); say('Tests en verde ✓', 3); break;
+    case 'tests_fail': say('Tests en rojo. Lo sacamos juntos 💪', 4); break;
+  }
+  updateTag();
+});
+
+// ---------- mouse: los clics pasan de largo salvo sobre él o sus globos ----------
+let hit = false;
+function setHit(on: boolean) {
+  if (on !== hit) { hit = on; api.setClickThrough(!on); }
+}
+const overPet = (x: number, y: number) => x >= pet.x + S && x <= pet.x + W - S && y >= pet.y + 2 * S && y <= pet.y + H;
+
+let down: { x: number; y: number; ox: number; oy: number; moved: boolean; hist: [number, number, number][] } | null = null;
+window.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX; mouseY = e.clientY;
+  if (down) {
+    if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3) {
+      down.moved = true; pet.dragging = true; canvas.classList.add('dragging');
+    }
+    if (down.moved) {
+      pet.x = pet.px = e.clientX - down.ox; pet.y = pet.py = Math.min(floorY(), e.clientY - down.oy);
+      down.hist.push([e.clientX, e.clientY, performance.now()]); if (down.hist.length > 5) down.hist.shift();
+    }
+    return;
+  }
+  setHit(overPet(e.clientX, e.clientY) || !!(e.target as Element).closest?.('.hit'));
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  down = { x: e.clientX, y: e.clientY, ox: e.clientX - pet.x, oy: e.clientY - pet.y, moved: false, hist: [] };
+});
+
+let clicks = 0, clickTimer = 0;
+window.addEventListener('mouseup', () => {
+  if (!down) return;
+  const d = down; down = null;
+  if (d.moved) {                                      // lo soltaste: sale con el impulso que traía
+    pet.dragging = false; canvas.classList.remove('dragging');
+    const [a, b] = [d.hist[0], d.hist[d.hist.length - 1]];
+    const dt = a && b ? Math.max(16, b[2] - a[2]) : 1000;
+    pet.vx = a && b ? Math.max(-25, Math.min(25, ((b[0] - a[0]) / dt) * TICK)) : 0;
+    pet.vy = a && b ? Math.max(-30, Math.min(20, ((b[1] - a[1]) / dt) * TICK)) : 0;
+    start('idle', 60);
+    return;
+  }
+  clicks++;
+  clearTimeout(clickTimer);
+  clickTimer = window.setTimeout(() => {
+    if (clicks >= 3) { start('shy', 40); say('¡Ay, me da cosquillas!', 3); }
+    else singleClick();
+    clicks = 0;
+  }, 280);
+});
+
+canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); api.menu(); });
+
+let lastMove = '', lastLine = '';
+function singleClick() {
+  const moves = ['jump', 'spin', 'nod', 'shy', 'wave'].filter((m) => m !== lastMove);
+  lastMove = moves[rand(moves.length)];
+  start(lastMove, lastMove === 'jump' ? 24 : 30);
+  const lines = [pet.busy && pet.doing ? `Claude está ${pet.doing}.` : '', '¡Hola! Aquí estoy.', 'Me alegra acompañarte.',
+    'Vas muy bien. ¡Sigue así!', 'Hecho es mejor que perfecto.'].filter((l) => l && l !== lastLine);
+  lastLine = lines[0].startsWith('Claude está') ? lines[0] : lines[rand(lines.length)];
+  say(lastLine, 3);
+}
+
+// ---------- bucle ----------
+pet.y = pet.py = floorY(); pet.x = pet.px = window.innerWidth * 0.7;
+let acc = 0, last = performance.now();
+function frame(now: number) {
+  acc += Math.min(250, now - last); last = now;
+  while (acc >= TICK) { step(); acc -= TICK; }
+  draw(acc / TICK);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setInterval(updateTag, 1000);
+setTimeout(() => say('¡Hola! Soy Claudecito', 3), 800);
