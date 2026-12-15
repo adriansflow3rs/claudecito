@@ -1,10 +1,11 @@
 // Claudecito: una ventana transparente del tamaño del escritorio, siempre encima. Los clics la atraviesan
 // salvo cuando el mouse está sobre la mascota o sobre uno de sus globos.
-import { app, BrowserWindow, ipcMain, Menu, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { EVENTS, EventTail } from './events';
+import { fetchUsage, Usage } from './usage';
 
 let win: BrowserWindow | null = null;
 
@@ -33,8 +34,16 @@ function createWindow() {
 
 ipcMain.on('click-through', (_e, on: boolean) => win?.setIgnoreMouseEvents(on, { forward: true }));
 
-ipcMain.on('menu', () => {
-  Menu.buildFromTemplate([{ label: 'Cerrar Claudecito', click: () => app.quit() }]).popup();
+ipcMain.on('quit', () => app.quit());
+ipcMain.on('focus-window', () => win?.focus());                          // para cerrar su menú cuando haces clic afuera
+
+let usage: { at: number; data: Usage | null; pending?: Promise<Usage | null> } = { at: 0, data: null };
+ipcMain.handle('usage', async (_e, fresh: boolean) => {
+  if (!fresh && usage.data && Date.now() - usage.at < 5 * 60_000) return usage.data;   // no lo pide a cada rato
+  usage.pending ??= fetchUsage(app.getLocale().startsWith('es') ? 'es' : 'en').finally(() => (usage.pending = undefined));
+  const data = await usage.pending;
+  if (data) usage = { at: Date.now(), data };
+  return data ?? usage.data;
 });
 
 ipcMain.on('focus-claude', () => {

@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ClaudeEvent, EventTail, parseLines } from './events';
+import { niceReset, parseUsage, usageDetails } from './usage';
 
 assert.deepStrictEqual(parseLines('{"e":"done","t":1}\nroto\n\n{"x":1}\n').map((e) => e.e), ['done']);
 
@@ -22,4 +23,27 @@ assert.deepStrictEqual(got.map((e) => e.e), ['perm', 'done']);
 fs.writeFileSync(file, '{"e":"busy","t":3}\n');      // el archivo se recortó
 tail.poll();
 assert.strictEqual(got[got.length - 1].e, 'busy');
+// el uso: mismos casos que la versión en Python
+const sample = 'Current session: 61% used · 3h 41m of 5h · resets Dec 15, 2:30am (America/Bogota)\n' +
+  'Current week (all models): 9% used · day 1 of 7 · resets Dec 21, 4pm (America/Bogota)\n' +
+  'Current week (Sonnet only): 88% used · resets Dec 21, 4pm\nLast 24h · 150 requests';
+const t1 = new Date(2026, 11, 15, 1, 0);                    // martes
+assert.deepStrictEqual(parseUsage(sample, t1, 'es').map((u) => [u.name, u.pct, u.resets, u.spent]), [
+  ['Sesión actual', 61, 'hoy a las 2:30 a. m.', '3 h 41 min de 5 h'], ['Esta semana', 9, 'el lunes a las 4 p. m.', 'día 1 de 7'],
+  ['Esta semana (solo Sonnet)', 88, 'el lunes a las 4 p. m.', '']]);
+assert.deepStrictEqual(parseUsage(sample, t1, 'en').map((u) => [u.name, u.resets, u.spent]), [
+  ['Current session', 'today at 2:30 a.m.', '3 h 41 min of 5 h'], ['This week', 'Monday at 4 p.m.', 'day 1 of 7'],
+  ['This week (Sonnet only)', 'Monday at 4 p.m.', '']]);
+const det = usageDetails('Last 24h · 242 requests · 9 sessions\n  90%  Start fresh when you switch tasks · run /clear\n' +
+  "  24%  Turn off ccd_turn when you don't need it\n  5%  Algo nuevo · run /x\n  Top skills: /update-config 8%\n" +
+  'Last 7d · 457 requests · 13 sessions\n  Top MCP servers: Claude Browser 16%', 'es');
+assert.ok(det[0].requests === 242 && det[0].sessions === 9 && det[1].name === 'Últimos 7 días');
+assert.deepStrictEqual(det[0].tips, [[90, 'Conversaciones largas: empieza de cero al cambiar de tarea (/clear)'],
+  [24, 'ccd_turn siempre encendido: apágalo si no lo usas'], [5, 'Algo nuevo · /x']]);
+assert.deepStrictEqual([det[0].top, det[1].top], [['Habilidades: /update-config 8%'], ['Conexiones: Claude Browser 16%']]);
+assert.strictEqual(niceReset('Dec 16, 1pm', t1, 'es'), 'mañana a la 1 p. m.');
+assert.strictEqual(niceReset('Jan 2, 9am', t1, 'es'), 'el 2 de ene a las 9 a. m.');
+assert.strictEqual(niceReset('3:15pm', t1, 'es'), 'hoy a las 3:15 p. m.');
+assert.strictEqual(niceReset('raro', t1, 'es'), 'raro');
+assert.deepStrictEqual(parseUsage('nada', t1, 'es'), []);
 console.log('ok');

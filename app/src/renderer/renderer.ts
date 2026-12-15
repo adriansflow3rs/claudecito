@@ -1,6 +1,7 @@
 // La mascota: lógica a 20 pasos por segundo (como la versión en Python) y dibujo a 60 cuadros, suavizado entre pasos.
 import { petRows, PAL, S, COLS } from './sprite.js';
 import { T, askWords, doingWords } from './words.js';
+import { SPARK, el, header, menu, usageView, setKind, Usage, MenuItem } from './panels.js';
 
 interface ClaudeEvent { e: string; tool?: string; what?: string; detail?: string; cwd?: string; t: number }
 declare global {
@@ -8,7 +9,9 @@ declare global {
     claudecito: {
       onEvent(cb: (ev: ClaudeEvent) => void): void;
       setClickThrough(on: boolean): void;
-      menu(): void;
+      quit(): void;
+      focusWindow(): void;
+      usage(fresh?: boolean): Promise<Usage | null>;
       focusClaude(): void;
     };
   }
@@ -23,6 +26,7 @@ const tagEl = document.getElementById('tag')!;
 const bubbleEl = document.getElementById('bubble')!;
 const bubbleText = bubbleEl.querySelector('.text')!;
 const permEl = document.getElementById('perm')!;
+const panelEl = document.getElementById('panel')!;
 
 // ---------- estado ----------
 export const pet = {
@@ -41,6 +45,8 @@ function start(state: string, ticks: number) {
 
 const WEIGHTS: Record<string, number> = { idle: 2, walk: 3, sit: 1, look: 0.8, wave: 0.4, jump: 0.3, spin: 0.3, nod: 0.3, shy: 0.2 };
 function think() {
+  if (quiet()) { start('sit', 200); return; }                  // no molestar: sentadito y quieto
+  if (panelEl.classList.contains('on') || permEl.classList.contains('on')) { start('idle', 40); return; }   // te espera quieto
   let r = Math.random() * Object.values(WEIGHTS).reduce((a, b) => a + b, 0);
   const pick = Object.keys(WEIGHTS).find((k) => (r -= WEIGHTS[k]) < 0) || 'idle';
   if (pick === 'walk') pet.dir = Math.random() < 0.5 ? -1 : 1;
@@ -129,7 +135,7 @@ const GAP = 10;
 function placeOverlays(x: number, y: number) {
   const cx = x + W / 2, headY = y + 4 * S;
   let above = headY - GAP;
-  for (const el of [permEl, bubbleEl, tagEl]) {
+  for (const el of [panelEl, permEl, bubbleEl, tagEl]) {
     if (!el.classList.contains('on')) continue;
     const w = el.offsetWidth, h = el.offsetHeight;
     const left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2));
@@ -143,7 +149,8 @@ function placeOverlays(x: number, y: number) {
 let bubbleTimer = 0, typeTimer = 0, queued: [string, number] | null = null;
 export function say(text: string, secs = 4) {
   text = T(text);
-  if (permEl.classList.contains('on')) { queued = [text, secs]; return; }   // el permiso va primero
+  if (quiet()) return;
+  if (permEl.classList.contains('on') || panelEl.classList.contains('on')) { queued = [text, secs]; return; }   // no tapa nada abierto
   clearTimeout(bubbleTimer); clearInterval(typeTimer);
   tagEl.classList.remove('on');
   bubbleText.textContent = '';
@@ -158,16 +165,14 @@ export function say(text: string, secs = 4) {
 
 function updateTag() {
   const show = pet.busy && pet.doing && Date.now() - pet.doingAt < 120_000 &&
-    !bubbleEl.classList.contains('on') && !permEl.classList.contains('on');
+    !bubbleEl.classList.contains('on') && !permEl.classList.contains('on') && !panelEl.classList.contains('on');
   if (show) tagEl.innerHTML = `${SPARK}<span></span>`, (tagEl.querySelector('span')!.textContent = T(doingWords(pet.doing)));
   tagEl.classList.toggle('on', !!show);
 }
 
-const SPARK = `<svg class="spark" width="14" height="14" viewBox="-7 -7 14 14">${[0, 45, 90, 135, 180, 225, 270, 315]
-  .map((a) => `<line x1="0" y1="0" x2="0" y2="-6" stroke="#d97757" stroke-width="1.7" stroke-linecap="round" transform="rotate(${a})"/>`)
-  .join('')}</svg>`;
 
 function permission(ev: ClaudeEvent) {
+  closePanel(false);
   clearTimeout(bubbleTimer); clearInterval(typeTimer);
   bubbleEl.classList.remove('on'); tagEl.classList.remove('on');
   const where = project(ev.cwd);
@@ -191,6 +196,9 @@ let permAt = 0;
 function closePerm() {
   permEl.classList.remove('on');
   setHit(false);
+  flushQueued();
+}
+function flushQueued() {
   if (queued) { const [t, s] = queued; queued = null; setTimeout(() => say(t, s), 300); } else updateTag();
 }
 
@@ -263,7 +271,7 @@ window.addEventListener('mouseup', () => {
   }, 280);
 });
 
-canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); api.menu(); });
+canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(); });
 
 let lastMove = '', lastLine = '';
 function singleClick() {
@@ -275,6 +283,91 @@ function singleClick() {
   lastLine = lines[0].startsWith('Claude está') ? lines[0] : lines[rand(lines.length)];
   say(lastLine, 3);
 }
+
+// ---------- menú, uso y no molestar ----------
+let quietUntil = 0, usage: Usage | null = null, warned = '';
+const quiet = () => Date.now() < quietUntil;
+const LABELS: Record<string, string> = {
+  idle: 'Mirándote', walk: 'Paseando', sit: 'Sentadito', look: 'Curioseando', wave: 'Saludándote', jump: 'Saltando de alegría',
+  spin: 'Dando vueltitas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz',
+};
+
+function openPanel() {
+  clearTimeout(bubbleTimer); clearInterval(typeTimer);
+  bubbleEl.classList.remove('on'); tagEl.classList.remove('on');
+  panelEl.classList.add('on');
+  if (pet.state !== 'idle' && pet.state !== 'sit') start('idle', 40);
+  api.focusWindow();                                  // así se cierra solo si haces clic en otra ventana
+}
+function closePanel(flush = true) {
+  if (!panelEl.classList.contains('on')) return;
+  panelEl.classList.remove('on');
+  setHit(false);
+  if (flush) flushQueued();
+}
+window.addEventListener('blur', () => closePanel());
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
+
+function openMenu() {
+  const status = pet.busy && pet.doing ? `Claude está ${pet.doing}` : LABELS[pet.state] || 'Paseando';
+  const left = Math.ceil((quietUntil - Date.now()) / 60_000);
+  const items: MenuItem[] = [
+    ['\uE9D2', 'Tu uso de Claude', usage ? `${usage.limits[0].pct}%` : '', openUsage],
+    'Cuidarte',
+    quiet() ? ['\uE708', 'Volver a molestar', `${left} min`, () => { quietUntil = 0; start('jump', 24); say('¡Volví! Te hago compañía otra vez.', 3); }]
+      : ['\uE7ED', 'No molestar', '', chooseQuiet],
+    null,
+    ['\uE711', 'Cerrar Claudecito', '', () => api.quit()],
+  ];
+  menu(panelEl, status, items, () => closePanel(false));
+  openPanel();
+}
+
+function chooseQuiet() {
+  setKind(panelEl, 'choice');
+  panelEl.replaceChildren(header('No molestar'), el('p', 'ask', '¿Cuánto tiempo te dejo tranquilo?'),
+    el('p', 'note', 'Los permisos de Claude sí te los muestro.'));
+  const row = el('div', 'row end');
+  const no = el('button', '', 'Ahora no');
+  no.addEventListener('click', () => closePanel());
+  row.append(no);
+  ([['15 min', 15], ['30 min', 30], ['1 hora', 60], ['2 horas', 120]] as const).forEach(([name, mins], i) => {
+    const b = el('button', i ? 'secondary' : 'primary', name);
+    b.addEventListener('click', () => {
+      closePanel(false); queued = null;
+      say(`Shh… no te molesto por ${name}.`, 3);
+      quietUntil = Date.now() + mins * 60_000; start('sit', 200);
+    });
+    row.append(b);
+  });
+  panelEl.append(row);
+  openPanel();
+}
+
+let loadingUsage = false;
+async function openUsage(fresh = false) {
+  loadingUsage = true;
+  const draw = () => usageView(panelEl, usage, loadingUsage, () => closePanel(), () => openUsage(true));
+  draw(); openPanel();
+  const got = await api.usage(fresh);
+  loadingUsage = false;
+  if (got) usage = got;
+  if (panelEl.classList.contains('usage')) draw();
+}
+
+async function checkUsage() {                         // cada 10 min; te avisa una vez si pasas el 80%
+  const got = await api.usage(false);
+  if (!got) return;
+  usage = got;
+  const hot = got.limits.find((l) => l.pct >= 80);
+  const key = hot ? `${hot.name}:${Math.floor(hot.pct / 10)}` : '';
+  if (hot && key !== warned) {
+    warned = key;
+    say(`${hot.name}: llevas ${hot.pct}% de tu uso de Claude.\nGuarda lo importante y deja lo pesado para después.`, 6);
+  }
+}
+setTimeout(checkUsage, 15_000);
+setInterval(checkUsage, 10 * 60_000);
 
 // ---------- bucle ----------
 pet.y = pet.py = floorY(); pet.x = pet.px = window.innerWidth * 0.7;
