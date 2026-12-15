@@ -12,11 +12,21 @@ import { aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update
 
 let win: BrowserWindow | null = null;
 
+// La ventana cubre todos tus monitores (sin tapar sus barras de tareas); el dibujo sabe dónde está cada uno
+let origin = { x: 0, y: 0, width: 0, height: 0 };
+function areas() {
+  const primary = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().sort((a, b) => Number(b.id === primary) - Number(a.id === primary)).map((d) => d.workArea);
+}
+const localAreas = () => areas().map((a) => ({ x: a.x - origin.x, y: a.y - origin.y, w: a.width, h: a.height }));
 function fitToScreen() {
   if (!win) return;
-  const { x, y, width, height } = screen.getPrimaryDisplay().workArea;   // sin tapar la barra de tareas
-  win.setBounds({ x, y, width, height });
+  const as = areas(), x = Math.min(...as.map((a) => a.x)), y = Math.min(...as.map((a) => a.y));
+  origin = { x, y, width: Math.max(...as.map((a) => a.x + a.width)) - x, height: Math.max(...as.map((a) => a.y + a.height)) - y };
+  win.setBounds(origin);
+  win.webContents.send('displays', localAreas());
 }
+ipcMain.handle('displays', () => localAreas());
 
 function createWindow() {
   win = new BrowserWindow({
@@ -99,11 +109,10 @@ function onWindows(s: Snapshot) {
     hidden = s.full;
     if (hidden) win.hide(); else win.showInactive();
   }
-  const area = screen.getPrimaryDisplay().workArea;
   const wins = s.wins.map((w) => {
     const r = screen.screenToDipRect(null, w);
-    return { id: w.id, x: r.x - area.x, y: r.y - area.y, w: r.width, h: r.height };
-  }).filter((w) => w.x < area.width && w.x + w.w > 0 && w.y < area.height && w.y + w.h > 0);   // solo las de esta pantalla
+    return { id: w.id, x: r.x - origin.x, y: r.y - origin.y, w: r.width, h: r.height };
+  }).filter((w) => w.x < origin.width && w.x + w.w > 0 && w.y < origin.height && w.y + w.h > 0);   // solo las de tus monitores
   const h = win.getNativeWindowHandle();
   const mine = s.fg === Number(h.length >= 8 ? h.readBigUInt64LE(0) : h.readUInt32LE(0));   // si la activa es Claudecito
   const msg = JSON.stringify({ fg: mine ? -1 : s.fg, wins });
@@ -116,7 +125,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     applyTheme();
     createWindow();
-    screen.on('display-metrics-changed', fitToScreen);
+    for (const ev of ['display-metrics-changed', 'display-added', 'display-removed'] as const) screen.on(ev as 'display-added', fitToScreen);
     const tail = new EventTail(process.env.CLAUDECITO_EVENTS || EVENTS, (ev) => win?.webContents.send('claude-event', ev));
     tail.start();
     const watcher = watchWindows(onWindows);

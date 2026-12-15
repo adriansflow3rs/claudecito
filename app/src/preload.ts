@@ -4,6 +4,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('claudecito', {
   onEvent: (cb: (ev: unknown) => void) => ipcRenderer.on('claude-event', (_e, ev) => cb(ev)),
   onWindows: (cb: (w: unknown) => void) => ipcRenderer.on('windows', (_e, w) => cb(w)),
+  displays: () => ipcRenderer.invoke('displays'),
+  onDisplays: (cb: (a: unknown) => void) => ipcRenderer.on('displays', (_e, a) => cb(a)),
   setClickThrough: (on: boolean) => ipcRenderer.send('click-through', on),
   quit: () => ipcRenderer.send('quit'),
   focusWindow: () => ipcRenderer.send('focus-window'),

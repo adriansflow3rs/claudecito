@@ -4,12 +4,15 @@ import { T, askWords, doingWords, setLang } from './words.js';
 import { SPARK, el, header, menu, usageView, setKind, Usage, MenuItem } from './panels.js';
 
 interface Win { id: number; x: number; y: number; w: number; h: number }
+interface Area { x: number; y: number; w: number; h: number }
 interface ClaudeEvent { e: string; tool?: string; what?: string; detail?: string; cwd?: string; t: number }
 declare global {
   interface Window {
     claudecito: {
       onEvent(cb: (ev: ClaudeEvent) => void): void;
       onWindows(cb: (m: { fg: number; wins: Win[] }) => void): void;
+      displays(): Promise<Area[]>;
+      onDisplays(cb: (a: Area[]) => void): void;
       setClickThrough(on: boolean): void;
       quit(): void;
       focusWindow(): void;
@@ -35,9 +38,9 @@ const api = window.claudecito;
 
 const TICK = 50, GRAVITY = 1.3, WALK = 2.5;
 const W = COLS * S, H = 14 * S;                       // la mascota: 18 x 14 pixeles
-const HEAD = 4 * S;                                   // y arriba, lugar para el gorrito
+const HEAD = 4 * S, SIDE = 6 * S;                     // lugar arriba (gorrito) y a los lados (pelota, mariposa, corazón)
 const canvas = document.getElementById('pet') as HTMLCanvasElement;
-canvas.height = H + HEAD;
+canvas.height = H + HEAD; canvas.width = W + 2 * SIDE;
 const ctx = canvas.getContext('2d')!;
 const tagEl = document.getElementById('tag')!;
 const bubbleEl = document.getElementById('bubble')!;
@@ -52,7 +55,23 @@ export const pet = {
   dragging: false, blinkUntil: 0, squashUntil: 0, waveUntil: 0,
   busy: false, doing: '', doingAt: 0, moving: false,
 };
-const floorY = () => window.innerHeight - H + S;      // la fila de sombra queda bajo sus pies
+// ---------- tus monitores: la ventana los cubre todos; cada uno tiene su piso (su barra de tareas) ----------
+let areas: Area[] = [{ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }];
+/** El monitor bajo x (o el más cercano, si x cae en un hueco entre monitores). */
+function areaAt(x: number) {
+  return areas.find((a) => x >= a.x && x < a.x + a.w) ??
+    areas.reduce((b, a) => (Math.abs(x - (a.x + a.w / 2)) < Math.abs(x - (b.x + b.w / 2)) ? a : b));
+}
+const floorAt = (x: number) => { const a = areaAt(x); return a.y + a.h - H + S; };   // la fila de sombra queda bajo sus pies
+const floorY = () => floorAt(pet.x + W / 2);
+let placed = false;
+function setAreas(a: Area[]) {
+  if (!a.length) return;
+  areas = a;
+  if (!placed) { placed = true; pet.x = pet.px = a[0].x + a[0].w * 0.7; pet.y = pet.py = groundY = floorY(); }   // empieza en el principal
+}
+api.displays().then(setAreas);
+api.onDisplays(setAreas);
 let groundY = 0;                                       // el piso bajo él ahora: la barra de tareas o una ventana
 const onGround = () => pet.y >= groundY - 0.5;
 
@@ -92,19 +111,19 @@ const between = (a: number, b: number) => a + Math.random() * (b - a);
 interface Climb { x: number; face: number; top: number; id: number; rect: Win | null; goal: number; end: number }
 let cl: Climb | null = null;
 function climbPlan(): Climb | null {
-  const cx = centerX(), floor = floorY(), onFloor = Math.abs(pet.y - floor) <= 2;
+  const cx = centerX(), floor = floorY(), onFloor = Math.abs(pet.y - floor) <= 2, wa = areaAt(cx);
   const stand = winById(standId), onTop = !!stand && Math.abs(pet.y - topOf(stand)) <= 2;
   const list = onTop ? [stand!] : onFloor ? wins.filter((r) => Math.abs(cx - (r.x + r.w / 2)) < 900) : [];
   const walls: [number, number, number, Win | null][] = [];   // [x donde se pega, hacia dónde mira, cima, ventana]
   for (const r of list) {
-    if (r.y < 120 || topOf(r) > floor) continue;
+    if (r.y < wa.y + 120 || topOf(r) > floor) continue;
     for (const sd of [-1, 1]) {                       // por fuera de la ventana, mirando hacia ella
       if (covered(r, sd < 0 ? r.x : r.x + r.w, r.y + 10)) continue;
       const tx = (sd < 0 ? r.x : r.x + r.w) + sd * 8 * S - W / 2;
-      if (tx >= 0 && tx <= window.innerWidth - W) walls.push([tx, -sd, topOf(r), r]);
+      if (tx >= wa.x && tx <= wa.x + wa.w - W) walls.push([tx, -sd, topOf(r), r]);
     }
   }
-  if (onFloor) walls.push([-3 * S, -1, H, null], [window.innerWidth - W + 3 * S, 1, H, null]);   // los bordes de la pantalla
+  if (onFloor) walls.push([wa.x - 3 * S, -1, wa.y + H, null], [wa.x + wa.w - W + 3 * S, 1, wa.y + H, null]);   // los bordes del monitor
   if (!walls.length) return null;
   const [x, face, top, r] = pick(walls, (w) => 1 / (60 + Math.abs(pet.x - w[0])));   // mejor lo que está cerca
   const hi = top + H * 0.6, lo = floor - H * 0.6;
@@ -198,12 +217,16 @@ function think() {
   const weights: Record<string, number> = {
     ...WEIGHTS, walk: WEIGHTS.walk * k,
     climb: plan && opt('climb') === 'Sí' ? 1.2 * k : 0, peek: hide && opt('hide') === 'Sí' ? 1 * k : 0,
+    ball: 0.6 * k, butterfly: 0.4,
+    chase: opt('chase') === 'Sí' && Math.abs(mouseX - centerX()) < 500 && Math.abs(mouseY - pet.y) < 300 ? 1.2 * k : 0,   // tu mouse anda cerca
   };
   const pick = pickKey(weights);
   if (pick === 'climb') { cl = plan; start('climb', 1e9); return; }
   if (pick === 'peek') { pk = hide; start('peek', 1e9); return; }
   if (pick === 'walk') pet.dir = Math.random() < 0.5 ? -1 : 1;
-  const ticks: Record<string, number> = { idle: 60 + rand(80), walk: 40 + rand(70), sit: 100 + rand(120), look: 60 };
+  if (pick === 'ball') pet.dir = Math.random() < 0.5 ? -1 : 1;
+  const ticks: Record<string, number> = { idle: 60 + rand(80), walk: 40 + rand(70), sit: 100 + rand(120), look: 60,
+    chase: 80 + rand(80), ball: 80 + rand(80), butterfly: 90 };
   start(pick, ticks[pick] ?? 30 + rand(10));
 }
 const rand = (n: number) => Math.floor(Math.random() * n);
@@ -226,24 +249,56 @@ function step() {
     pet.x += pet.vx;
     if (pet.y >= floor) {                             // aterriza
       if (pet.vy > 8) pet.squashUntil = pet.t + 3;
+      if (pet.vy > 15) start('dizzy', 70);            // caída grande: queda mareado
       pet.vy = 0; pet.vx = 0; standId = on;
     }
   } else {
     pet.y = floor; standId = on;                      // si la ventana se mueve, se va con ella
-    if (pet.state === 'walk') { pet.x += pet.dir * WALK; pet.moving = true; }
+    if (pet.state === 'walk' || pet.state === 'ball') { pet.x += pet.dir * WALK; pet.moving = true; }
     else if (pet.state === 'peek') peekStep();
+    else if (pet.state === 'chase') {                 // camina hasta quedar bajo tu mouse y salta a atraparlo
+      const dx = mouseX - centerX();
+      if (Math.abs(dx) > 24) { pet.dir = dx > 0 ? 1 : -1; pet.x += pet.dir * WALK; pet.moving = true; }
+      else if (Math.random() < 0.02) pet.vy = -7;
+    } else if (pet.state === 'butterfly' && pet.until - pet.t === 14) pet.vy = -8;   // ¡intenta atrapar la mariposa!
+    if (!standId && floorAt(centerX()) < pet.y - 2) { pet.x = pet.px; pet.dir = -pet.dir; }   // el otro monitor está más alto: es pared
+    startleCheck();
   }
-  const maxX = window.innerWidth - W;
-  if (pet.x < 0 || pet.x > maxX) {                    // rebota en el borde de la pantalla
-    pet.x = Math.max(0, Math.min(maxX, pet.x));
-    pet.dir = pet.x <= 0 ? 1 : -1; pet.vx = -pet.vx * 0.5;
+  const left = Math.min(...areas.map((a) => a.x)), maxX = Math.max(...areas.map((a) => a.x + a.w)) - W;
+  if (pet.x < left || pet.x > maxX) {                 // rebota en el borde de tus monitores
+    pet.x = Math.max(left, Math.min(maxX, pet.x));
+    pet.dir = pet.x <= left ? 1 : -1; pet.vx = -pet.vx * 0.5;
   }
+}
+
+// ---------- jugar con tu mouse ----------
+let lastMouse: [number, number] = [-1, -1], lastStartle = 0;
+function startleCheck() {                            // si pasas el mouse muy rápido junto a él, se asusta de un saltito
+  const speed = lastMouse[0] < 0 ? 0 : Math.abs(mouseX - lastMouse[0]) + Math.abs(mouseY - lastMouse[1]);
+  lastMouse = [mouseX, mouseY];
+  const near = Math.abs(mouseX - centerX()) < 110 && Math.abs(mouseY - pet.y - H / 2) < 90;
+  if (speed > 120 && near && Date.now() - lastStartle > 20_000 && opt('chase') === 'Sí' &&
+      ['idle', 'walk', 'sit', 'look', 'chase', 'ball'].includes(pet.state)) {
+    lastStartle = Date.now(); start('startle', 24); pet.vy = -6;
+  }
+}
+let strokeX = -1, strokeWay = 0, strokes: number[] = [], heartUntil = 0;
+function stroke(x: number) {                         // pasar el mouse de un lado a otro sobre él es acariciarlo
+  if (pet.dragging || ['climb', 'cling', 'peek', 'pet'].includes(pet.state)) return;
+  if (strokeX < 0) strokeX = x;
+  const d = x - strokeX;
+  if (Math.abs(d) < 4) return;
+  const way = d > 0 ? 1 : -1, now = Date.now();
+  strokeX = x;
+  if (way !== strokeWay) strokes = [...strokes.filter((s) => now - s < 1500), now];   // cambió de dirección: una caricia
+  strokeWay = way;
+  if (strokes.length >= 4) { strokes = []; start('pet', 80); heartUntil = pet.t + 50; }
 }
 
 // ---------- dibujo ----------
 function draw(alpha: number) {
   const x = pet.px + (pet.x - pet.px) * alpha, y = pet.py + (pet.y - pet.py) * alpha;
-  canvas.style.transform = `translate(${Math.round(x)}px, ${Math.round(y) - HEAD}px)`;
+  canvas.style.transform = `translate(${Math.round(x) - SIDE}px, ${Math.round(y) - HEAD}px)`;
   const ground = onGround() && !pet.dragging;
   const moving = pet.moving && !pet.dragging;
   const rows = petRows({
@@ -256,7 +311,7 @@ function draw(alpha: number) {
   if (moving) bob = (t >> 1) % 2 ? 3 : 0;
   else if (pet.state === 'nod' && ground) bob = Math.floor(t / 4) % 2 ? 4 : 0;
   else if (ground) bob = Math.floor(t / 18) % 2 ? 2 : 0;   // respira
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H + HEAD); ctx.translate(0, HEAD);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W + 2 * SIDE, H + HEAD); ctx.translate(SIDE, HEAD);
   const top = (13 - rows.length) * S - bob;
   if (ground) {                                       // sombrita
     ctx.fillStyle = 'rgba(0,0,0,.16)';
@@ -268,6 +323,7 @@ function draw(alpha: number) {
   }));
   for (const [px, py, c] of outfitPixels(outfit())) { ctx.fillStyle = c; ctx.fillRect(px * S, top + py * S, S, S); }
   if (pet.state === 'jump' || (pet.state === 'happy' && t % 20 < 10)) sparkle(t);
+  extras(t, top);
   if (focusEnd) {                                     // barrita del enfoque sobre su cabeza
     const left = Math.max(0, (focusEnd - Date.now()) / FOCUS);
     ctx.fillStyle = '#f3d9cc'; ctx.fillRect(4 * S, top - 6, 10 * S, 3);
@@ -284,15 +340,45 @@ function draw(alpha: number) {
 
 let mouseX = -1, mouseY = -1;
 function lookDir(x: number) {
-  if (pet.state === 'idle' && mouseX >= 0) {
+  if ((pet.state === 'idle' || pet.state === 'chase') && mouseX >= 0) {
     const dx = mouseX - (x + W / 2);
     return dx < -40 ? -1 : dx > 40 ? 1 : 0;
   }
   if (pet.state === 'look') return [-1, 0, 1, 0][Math.floor(pet.t / 15) % 4];
   if (pet.state === 'spin') return [-1, 1][Math.floor(pet.t / 4) % 2];
   if (pet.state === 'cling') return [pet.dir, 0, -pet.dir, 0][Math.floor(pet.t / 25) % 4];
-  if (pet.state === 'walk' || pet.state === 'climb' || pet.state === 'peek') return pet.dir;
+  if (pet.state === 'butterfly') { const c = Math.cos((pet.t - pet.t0) / 7); return c > 0.3 ? 1 : c < -0.3 ? -1 : 0; }
+  if (['walk', 'climb', 'peek', 'ball'].includes(pet.state)) return pet.dir;
   return 0;
+}
+
+const HEART = ['.pp.pp.', 'ppppppp', '.ppppp.', '..ppp..', '...p...'];
+/** Lo que acompaña a cada juego: estrellitas del mareo, el ¡!, la mariposa, la pelota y el corazoncito. */
+function extras(t: number, top: number) {
+  const st = pet.state;
+  if (st === 'dizzy') {
+    ctx.fillStyle = '#f2c94c'; ctx.font = '10px "Segoe UI Symbol"'; ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) { const a = t / 5 + i * 2.1; ctx.fillText('✦', (9 + 7 * Math.cos(a)) * S, top - 3 + 3 * Math.sin(a)); }
+  } else if (st === 'startle') {
+    ctx.fillStyle = PAL['#']; ctx.font = 'bold 15px "Segoe UI"'; ctx.textAlign = 'center';
+    ctx.fillText('!', 9 * S, top - 4);
+  } else if (st === 'butterfly') {                    // mariposita que vuela a su alrededor y aletea
+    const a = (t - pet.t0) / 7, bx = (9 + 12 * Math.cos(a)) * S, by = top - 2 * S + 2 * S * Math.sin(2 * a), w = (t >> 1) % 2 ? 3 : 1;
+    ctx.fillStyle = '#9fd3ff';
+    for (const dx of [-w - 3, w]) ctx.fillRect(bx + dx, by, 3, w + 2);
+    ctx.fillStyle = PAL.K; ctx.fillRect(bx - 1, by, 2, 5);
+  } else if (st === 'ball') {                         // su pelotita, rodando delante de él
+    const col = pet.dir > 0 ? 18 : -3, spin = Math.floor(t / 3) % 2, hop = Math.floor(t / 6) % 3 === 0 ? 1 : 0;
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      ctx.fillStyle = (dx + dy + spin) % 2 ? PAL['#'] : '#ffffff';
+      ctx.fillRect((col + dx) * S, (11 + dy - hop) * S, S, S);
+    }
+  }
+  if (t < heartUntil) {                               // corazoncito que sube
+    const hy = Math.max(-HEAD, top + 8 - (50 - (heartUntil - t)) * 0.6);
+    ctx.fillStyle = PAL.p;
+    HEART.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') ctx.fillRect(18 * S + x * 3, hy + y * 3, 3, 3); }));
+  }
 }
 
 function sparkle(t: number) {                         // brillitos de alegría
@@ -310,8 +396,9 @@ function placeOverlays(x: number, y: number) {
   for (const el of [panelEl, permEl, bubbleEl, tagEl]) {
     if (!el.classList.contains('on')) continue;
     const w = el.offsetWidth, h = el.offsetHeight;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2));
-    const top = Math.max(8, above - h);
+    const a = areaAt(cx);                             // dentro del monitor donde está él
+    const left = Math.max(a.x + 8, Math.min(a.x + a.w - w - 8, cx - w / 2));
+    const top = Math.max(a.y + 8, above - h);
     el.style.left = `${left}px`; el.style.top = `${top}px`;
     el.style.setProperty('--tail', `${Math.max(16, Math.min(w - 16, cx - left))}px`);
     above = top - 8;
@@ -414,7 +501,9 @@ window.addEventListener('mousemove', (e) => {
     }
     return;
   }
-  setHit(overPet(e.clientX, e.clientY) || !!(e.target as Element).closest?.('.hit'));
+  const over = overPet(e.clientX, e.clientY);
+  if (over) stroke(e.clientX); else strokeX = -1;
+  setHit(over || !!(e.target as Element).closest?.('.hit'));
 });
 
 canvas.addEventListener('mousedown', (e) => {
@@ -463,7 +552,8 @@ let quietUntil = 0, usage: Usage | null = null, warned = '';
 const quiet = () => Date.now() < quietUntil;
 const LABELS: Record<string, string> = {
   idle: 'Mirándote', walk: 'Paseando', sit: 'Sentadito', look: 'Curioseando', wave: 'Saludándote', jump: 'Saltando de alegría',
-  spin: 'Dando vueltitas', climb: 'Trepando como arañita', cling: 'Colgado de una ventana', peek: 'Jugando a las escondidas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude', meditate: 'Meditando contigo',
+  spin: 'Dando vueltitas', dizzy: 'Mareado', pet: 'Disfrutando tus caricias', startle: 'Asustado',
+  chase: 'Persiguiendo tu mouse', butterfly: 'Mirando una mariposa', ball: 'Jugando con su pelota', climb: 'Trepando como arañita', cling: 'Colgado de una ventana', peek: 'Jugando a las escondidas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude', meditate: 'Meditando contigo',
 };
 
 function openPanel() {
@@ -798,7 +888,7 @@ async function openAbout() {
 }
 
 // ---------- bucle ----------
-pet.y = pet.py = groundY = floorY(); pet.x = pet.px = window.innerWidth * 0.7;
+pet.x = pet.px = window.innerWidth * 0.7; pet.y = pet.py = groundY = floorY();
 let acc = 0, last = performance.now();
 function frame(now: number) {
   acc += Math.min(250, now - last); last = now;
@@ -814,6 +904,7 @@ setTimeout(() => say('¡Hola! Soy Claudecito', 3), 800);
 const PREFS: [string, string, string[]][] = [      // [clave, nombre, opciones; la primera es la de siempre]
   ['move', 'Cuánto se mueve', ['Normal', 'Poco', 'Mucho']],
   ['climb', 'Trepar ventanas', ['Sí', 'No']],
+  ['chase', 'Jugar con tu mouse', ['Sí', 'No']],
   ['hide', 'Esconderse tras ventanas', ['Sí', 'No']],
   ['sounds', 'Sonidos', ['No', 'Sí']],
   ['outfit', 'Ropita', ['Automática', 'Ninguna', 'Gorrito', 'Lentes', 'Audífonos']],

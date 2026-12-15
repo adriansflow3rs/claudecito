@@ -33,9 +33,15 @@ export function petRows(o: Look): string[] {
   for (const e of EYES) rows[2][e] = rows[3][e] = '#';  // borra los ojos y los pone según el ánimo
   if (o.blink || st === 'meditate' || st === 'sit' && Math.floor(t / 40) % 4 === 3) {
     for (const e of EYES) rows[3][e] = 'K';             // ojitos cerrados
-  } else if (['happy', 'jump', 'shy'].includes(st) || o.dragging) {
+  } else if (st === 'dizzy') {                        // ojitos que dan vueltas
+    EYES.forEach((e, i) => {
+      const k = (Math.floor(t / 4) + i * 2) % 4;
+      rows[2 + (k > 1 ? 1 : 0)][e + (k === 0 || k === 3 ? -1 : 1) * (k % 2)] = 'K';
+      rows[2 + (k === 1 || k === 2 ? 1 : 0)][e] = 'K';
+    });
+  } else if (['happy', 'jump', 'shy', 'pet'].includes(st) || o.dragging) {
     for (const e of EYES) rows[2][e] = rows[3][e - 1] = rows[3][e + 1] = 'K';   // ^ ^
-  } else if (o.falling) {
+  } else if (o.falling || st === 'startle') {
     for (const e of EYES) rows[1][e] = rows[2][e] = rows[3][e] = 'K';           // ¡sorpresa!
     rows[5][8] = rows[5][9] = 'K';
   } else {
@@ -48,6 +54,7 @@ export function petRows(o: Look): string[] {
   };
   const L = [1, 2], R = [15, 16], up = Math.floor(t / 4) % 2;
   if (o.waving || st === 'wave') arm(R, up ? [0, 1] : [2, 3]);    // saluda con su manita
+  if (st === 'pet') rows[4][4] = rows[4][13] = 'p';    // sonrojado y feliz con tus caricias
   if (st === 'shy') { rows[4][4] = rows[4][13] = 'p'; arm(L, [5, 6]); arm(R, [5, 6]); }
   else if (st === 'jump') { arm(L, [1, 2]); arm(R, [1, 2]); }
   else if (st === 'climb') { const a = Math.floor(t / 3) % 2; arm(L, a ? [1, 2] : [4, 5]); arm(R, a ? [4, 5] : [1, 2]); }   // trepa con los bracitos
