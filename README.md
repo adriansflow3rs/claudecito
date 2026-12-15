@@ -1,47 +1,109 @@
-# Claudecito
+<p align="center">
+  <img src="docs/img/banner.png" alt="Claudecito, a desktop companion for Claude Code" width="100%">
+</p>
 
-A desktop companion for Claude Code. The Claude Code mascot leaves the terminal, lives on your Windows desktop, and tells you what Claude is doing while you work in other windows.
+<p align="center">
+  <a href="https://github.com/adriansssflowers-crypto/claudecito/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/download-Windows-d97757?style=flat-square"></a>
+  <a href="https://adriansssflowers-crypto.github.io/claudecito/"><img alt="Live demo" src="https://img.shields.io/badge/live-demo-1f1e1d?style=flat-square"></a>
+  <img alt="Python 3" src="https://img.shields.io/badge/python-3-3776ab?style=flat-square">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-73726c?style=flat-square"></a>
+</p>
 
-> Concept proposal by a Claude Code user. Not an official Anthropic product. The Claude Code character belongs to Anthropic.
+**Claudecito** brings the Claude Code mascot out of the terminal and onto your desktop. While Claude works on a long task, you can work in other windows: Claudecito shows what Claude is doing, tells you the moment it needs your permission, and keeps your plan usage in sight.
 
-![Chat](presentacion/img/chat.png) ![Usage](presentacion/img/uso.png)
+It is built entirely on Claude Code hooks and the `claude` CLI. Nothing in Claude Code needs to change.
 
-## What it does
+> [!NOTE]
+> A concept proposal by a Claude Code user, with a working Windows prototype. Not an official Anthropic product. The interface is in Spanish.
 
-- **Shows what Claude is doing, live.** A small label above its head reads what Claude is doing right now ("editando carrito.py", "corriendo los tests"), taken from Claude Code hooks. The interface is in Spanish.
-- **Shows permission requests.** When Claude Code asks for permission, Claudecito stops and shows what Claude wants to do and the exact command, in a speech bubble. It never approves or denies anything: you answer in Claude Code.
-- **Reacts to your work.** It jumps when Claude finishes, waves when Claude needs you, and claps for commits and passing tests.
-- **Shows your Claude usage.** Current session, this week, when each one resets, and what is using it up, from `/usage`. It warns you once past 80%.
-- **Remembers what you are building.** It reads your local Claude Code sessions and tells you where you left off. Double-click it to chat; it answers through your own Claude Code.
-- **Looks like part of Claude.** Claude's spark, serif text when Claudecito talks, light and dark themes that follow Windows.
-- **Takes care of you without nagging.** Morning plan, short breaks, music or a 5-minute guided breathing session after long stretches.
+## See it
 
-## How it connects to Claude Code
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/permission_dark.png">
+        <img src="docs/img/permission_light.png" alt="Claudecito showing a permission request: Claude wants to run npm install stripe --save">
+      </picture>
+      <p><b>Permission requests</b><br>When Claude Code asks for permission, Claudecito stops and shows what Claude wants to do, with the exact command. You still answer in Claude Code: it never approves anything.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/usage_dark.png">
+        <img src="docs/img/usage_light.png" alt="Usage window with the current session, this week and what is using it up">
+      </picture>
+      <p><b>Your usage</b><br>Current session and week, when each resets, and what is using it up, read from <code>/usage</code> at no token cost. It warns you once past 80%.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/chat_dark.png">
+        <img src="docs/img/chat_light.png" alt="Chat with Claudecito, which remembers the project you were working on">
+      </picture>
+      <p><b>Remembers what you are building</b><br>It reads your local Claude Code sessions and tells you where you left off. Double-click it to chat; answers come from your own Claude Code.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/img/live_dark.png">
+        <img src="docs/img/live_light.png" alt="Claudecito with a live label: editando carrito.py">
+      </picture>
+      <p><b>Live activity</b><br>A label above its head shows what Claude is doing right now: editing a file, running the tests, searching the web. It jumps when Claude finishes and claps for commits and passing tests.</p>
+    </td>
+  </tr>
+</table>
 
-1. Claude Code runs a hook when it receives a prompt, uses a tool, asks for permission, and stops.
-2. The hook (`claudecito.pyw --hook`, async) appends one short JSON line to `~/.claudecito-events.jsonl`.
-3. Claudecito reads that file every second and reacts.
+It also walks around your desktop and climbs your windows, follows the Windows light or dark theme, suggests breaks after long stretches, and learns small things like the music you work to.
 
-The installer only adds its own hooks to `~/.claude/settings.json`, keeps every other hook, and backs the file up first.
+## Try it
 
-## Try it (Windows)
+**Windows, no Python needed**
 
-- **No Python needed:** download `Claudecito-Windows.zip` from the Releases page, unzip it, and open `Claudecito.exe`. The first run installs it. Windows may show "Windows protected your PC" because the exe is not signed: choose "More info", then "Run anyway".
-- **From source:** with Python 3 installed, double-click `Instalar Claudecito.bat`. To remove it, use `Desinstalar Claudecito.bat`.
+1. Download `Claudecito-Windows.zip` from the [latest release](https://github.com/adriansssflowers-crypto/claudecito/releases/latest).
+2. Unzip it where you want to keep it, and open `Claudecito.exe`. The first run installs it.
+3. Open a new Claude Code session.
 
-Then open a new Claude Code session. Claude Code must be installed and signed in.
+The exe is not signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+**From source**
+
+With Python 3 installed, run `install.bat`. To remove it, run `uninstall.bat`. `python claudecito.pyw --test` runs the self-checks.
+
+Claude Code must be installed and signed in.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Claude Code] -- "hook: prompt, tool use,<br/>permission, stop" --> B["claudecito.pyw --hook<br/>(async, no wait)"]
+    B -- "one JSON line" --> C[(~/.claudecito-events.jsonl)]
+    C -- "read every second" --> D[Claudecito on your desktop]
+    D -- "claude -p, /usage" --> A
+```
+
+- The installer adds its own hooks to `~/.claude/settings.json`, keeps every other hook, and backs the file up first. The uninstaller removes only its own.
+- Hooks are `async`, so Claude Code never waits for Claudecito.
+- Hooks only observe. Claudecito never answers a permission prompt.
 
 ## Privacy
 
-Everything stays on your PC. What Claudecito learns about you is saved in `~/.claudecito.json`. AI features go through your own Claude Code (`claude -p`); there is no other API key or server.
+Everything stays on your computer. What Claudecito learns about you is saved in `~/.claudecito.json`, and AI features go through your own Claude Code. There is no other server or API key.
 
-## Project
+## Why it could belong in Claude Code
 
-- `claudecito.pyw`: the whole app, one Python file with tkinter. `python claudecito.pyw --test` runs its self-checks.
-- `presentacion/`: the pitch page with an interactive demo (Spanish).
+- **Fewer windows to watch.** Long tasks can run while you do something else, and permission prompts don't sit unanswered.
+- **Usage without commands.** Plan limits are visible before they become a surprise.
+- **A friendly presence.** The Claude Code character keeps people company through the day, without noisy notifications.
+- **Easy to integrate.** Everything it needs already exists: hooks and the CLI.
 
----
+## Project layout
 
-## En español
+| Path | What it is |
+| --- | --- |
+| `claudecito.pyw` | The whole app: one Python file with tkinter, no extra dependencies |
+| `install.bat`, `uninstall.bat` | Install or remove the source version |
+| `docs/` | The pitch page with an interactive demo, published with GitHub Pages |
 
-Claudecito es una mascota de escritorio para Claude Code: te muestra en vivo qué hace Claude, te cuenta cuándo te pide permiso, te enseña tu uso de Claude, recuerda qué estás construyendo y te cuida mientras trabajas. Para probarlo, descarga `Claudecito-Windows.zip` en Releases y abre `Claudecito.exe`.
+## License
+
+The code is under the [MIT License](LICENSE). The Claude Code character and the Claude name belong to Anthropic and are not covered by this license.

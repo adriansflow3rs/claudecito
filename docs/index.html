@@ -32,6 +32,9 @@ button{font:500 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radi
 button:hover{background:#2c2a27}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button.on{background:#fff;color:var(--ink)}
+a.get{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:#fff;color:var(--ink);font:600 15px Inter,sans-serif;text-decoration:none}
+a.get.alt{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink)}
+a.get:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
 
 /* escritorio de la demo */
@@ -103,6 +106,7 @@ footer p{max-width:none}
         <button id="b-tests">Correr los tests</button>
       </div>
       <p class="note">La demo se reproduce sola si no tocas nada.</p>
+      <div class="btns"><a class="get" href="https://github.com/adriansssflowers-crypto/claudecito/releases/latest">Descargar para Windows</a><a class="get alt" href="https://github.com/adriansssflowers-crypto/claudecito">Ver en GitHub</a></div>
     </div>
     <div>
       <div class="desk" id="desk">
