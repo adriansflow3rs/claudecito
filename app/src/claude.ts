@@ -78,8 +78,8 @@ export function context(s: Session | null, about = '', now = new Date()): string
 const EN = (lang: Lang) => (lang === 'en' ? '\n\nAnswer in English, even though these instructions are in Spanish.' : '');
 
 /** Una idea para tu pausa según tus gustos. */
-export function funPrompt(s: Session | null, lang: Lang, about: string): string {
-  return PERSONA + context(s, about) + 'Propón UNA actividad concreta y buena para una pausa de 15 minutos en su trabajo, ' +
+export function funPrompt(s: Session | null, lang: Lang, about: string, evening = false): string {
+  return PERSONA + context(s, about) + `Propón UNA actividad concreta y buena ${evening ? 'para su noche, después de trabajar' : 'para una pausa de 15 minutos en su trabajo'}, ` +
     'basada en sus gustos: un capítulo, un directo, música, un snack o salir a caminar. ' +
     'Si recomiendas algo nuevo, que sea real y conocido. Máximo 160 caracteres, cálido, sin comillas.' + EN(lang);
 }

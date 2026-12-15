@@ -34,6 +34,11 @@ const EN: Record<string, string> = {
   'Mareado': 'Dizzy', 'Disfrutando tus caricias': 'Enjoying your pets', 'Asustado': 'Startled',
   'Persiguiendo tu mouse': 'Chasing your mouse', 'Mirando una mariposa': 'Watching a butterfly', 'Jugando con su pelota': 'Playing with its ball',
   'Jugar con tu mouse': 'Play with your mouse',
+  'Tomando cafecito': 'Having coffee', 'Cafecito': 'Coffee', '¡Sí, porfa!': 'Yes, please!',
+  'Buen trabajo hoy': 'Great work today', 'Sí, propónme algo': 'Yes, suggest something',
+  '¿Te propongo un plan para la noche con lo que te gusta?': 'Want me to suggest an evening plan with things you like?',
+  'Una peli, un capítulo, un directo o algo distinto.': 'A movie, an episode, a stream or something different.',
+  'Te veo saltando de ventana en ventana.': 'I see you jumping from window to window.', 'Ya es tarde y seguimos trabajando.': "It's late and we're still working.",
   'Sonrojado': 'Blushing', 'Feliz': 'Happy', 'Pensando con Claude': 'Thinking with Claude',
   '¿En qué íbamos?': 'Where were we?', 'Hablar': 'Talk', 'Sabe en qué estás trabajando': 'Knows what you are working on',
   'Escríbele a Claudecito': 'Write to Claudecito', 'Relajarme un rato': 'Relax for a bit', 'Enfoque de 25 min': '25-min focus',
@@ -72,6 +77,8 @@ const EN: Record<string, string> = {
   '¡Aquí estoy! Cuando trabajes con Claude Code, te recuerdo en qué íbamos.': "I'm here! When you work with Claude Code, I'll remind you where we were.",
 };
 const PATTERNS: [RegExp, string][] = [
+  [/^¿Quieres un cafecito (.*)\? Te lo preparo\.$/, "Want a coffee $1? I'll make it."], [/^Aquí tienes tu café (.*)\. ¡Disfrútalo!$/, 'Here is your coffee $1. Enjoy!'],
+  [/^Llevas (\d+) minutos sin parar\.$/, "You've been going for $1 minutes straight."],
   [/^Claude está /, 'Claude is '], [/^¡Claude terminó! ✓/, 'Claude is done! ✓'], [/^Claude te necesita 👋/, 'Claude needs you 👋'],
   [/^Quiere /, 'It wants to '], [/^Poner (.+)$/, 'Play $1'], [/^¡Encantado, (.+)!$/, 'Nice to meet you, $1!'], [/^¡Mmm, (.+)! Qué rico\.$/, 'Mmm, $1! Yummy.'], [/^¡Anotado! Café (.+), como te gusta\.$/, 'Noted! Coffee $1, just how you like it.'], [/^¡Buenos días/, 'Good morning'], [/^¡Buenas tardes/, 'Good afternoon'], [/^¡Buenas noches/, 'Good evening'],
   [/^La última vez estábamos en: /, 'Last time we were on: '], [/^✓ 1 tarea en tu lista$/, '✓ 1 task on your list'], [/^✓ (\d+) tareas en tu lista$/, '✓ $1 tasks on your list'], [/^Estamos creando: /, "We're building: "], [/^Lo último: /, 'Last thing: '], [/^Shh… no te molesto por (.+)\.$/, "Shh… I won't bother you for $1."],

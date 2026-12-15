@@ -45,6 +45,12 @@ export function aboutLine(d: Data, day: string): string {
   return bits.join(' ');
 }
 
+/** Cuántas preguntas te hizo hoy y cuáles dejaste para otro día (como en la versión en Python). */
+export function askedToday(d: Data): { date: string; n: number; skip: string[] } {
+  const a = d.asked as { date?: string; n?: number; skip?: string[] } | undefined;
+  return a?.date === today() ? { date: a.date, n: a.n || 0, skip: Array.isArray(a.skip) ? a.skip : [] } : { date: today(), n: 0, skip: [] };
+}
+
 export const today = (now = new Date()) =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 

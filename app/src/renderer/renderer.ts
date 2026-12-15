@@ -19,10 +19,14 @@ declare global {
       usage(fresh?: boolean): Promise<Usage | null>;
       session(): Promise<{ first: string; last: string; cwd: string } | null>;
       chat(history: [string, string][], q: string): Promise<string | null>;
-      data(): Promise<{ tasks: string[]; day?: { date: string; plan: string }; name: string; facts: [string, string][]; known: string[]; music: string }>;
+      data(): Promise<{ tasks: string[]; day?: { date: string; plan: string }; name: string; facts: [string, string][]; known: string[]; music: string;
+        coffee: string; evening: boolean; asked: { n: number; skip: string[] } }>;
       learn(key: string, value: string): Promise<boolean>;
       forget(): Promise<boolean>;
-      fun(): Promise<string | null>;
+      fun(evening?: boolean): Promise<string | null>;
+      idle(): Promise<number>;
+      asked(key: string, answered: boolean): Promise<boolean>;
+      eveningDone(): Promise<boolean>;
       music(taste: string): void;
       addTask(t: string): Promise<string[]>;
       doneTask(t: string): Promise<string[]>;
@@ -77,7 +81,12 @@ const onGround = () => pet.y >= groundY - 0.5;
 
 // ---------- tus ventanas: camina encima, trepa por sus costados y se esconde detrás ----------
 let wins: Win[] = [], perchId = 0, standId = 0;
-api.onWindows((m) => { wins = m.wins; if (m.fg !== -1) perchId = m.fg; });   // si la activa es él, deja la de antes
+let switches: number[] = [];
+api.onWindows((m) => {
+  wins = m.wins;
+  if (m.fg !== -1 && m.fg !== perchId) switches = [...switches.filter((s) => Date.now() - s < 600_000), Date.now()];   // saltas de ventana en ventana
+  if (m.fg !== -1) perchId = m.fg;
+});   // si la activa es él, deja la de antes
 const winById = (id: number) => (id ? wins.find((w) => w.id === id) : undefined);
 const topOf = (r: Win) => r.y - H + S;                   // dónde queda él parado encima de esa ventana
 const centerX = () => pet.x + W / 2;
@@ -324,6 +333,7 @@ function draw(alpha: number) {
   for (const [px, py, c] of outfitPixels(outfit())) { ctx.fillStyle = c; ctx.fillRect(px * S, top + py * S, S, S); }
   if (pet.state === 'jump' || (pet.state === 'happy' && t % 20 < 10)) sparkle(t);
   extras(t, top);
+  if (pending && !quiet()) hintBubble(t, top);
   if (focusEnd) {                                     // barrita del enfoque sobre su cabeza
     const left = Math.max(0, (focusEnd - Date.now()) / FOCUS);
     ctx.fillStyle = '#f3d9cc'; ctx.fillRect(4 * S, top - 6, 10 * S, 3);
@@ -367,6 +377,11 @@ function extras(t: number, top: number) {
     ctx.fillStyle = '#9fd3ff';
     for (const dx of [-w - 3, w]) ctx.fillRect(bx + dx, by, 3, w + 2);
     ctx.fillStyle = PAL.K; ctx.fillRect(bx - 1, by, 2, 5);
+  } else if (st === 'coffee') {                       // cafecito con vapor
+    const my = Math.floor(t / 12) % 3 === 0 ? 2 : 4;
+    for (const x of [16, 17]) { ctx.fillStyle = '#6b4226'; ctx.fillRect(x * S, top + my * S, S, S); ctx.fillStyle = '#ffffff'; ctx.fillRect(x * S, top + (my + 1) * S, S, S); }
+    ctx.fillStyle = '#c8c2b4'; ctx.fillRect(18 * S, top + (my + 1) * S, S, S);
+    ctx.fillStyle = '#b8b2a4'; ctx.fillRect((16 + Math.floor(t / 6) % 2) * S, top + (my - 1 - Math.floor(t / 12) % 2) * S, S, S);
   } else if (st === 'ball') {                         // su pelotita, rodando delante de él
     const col = pet.dir > 0 ? 18 : -3, spin = Math.floor(t / 3) % 2, hop = Math.floor(t / 6) % 3 === 0 ? 1 : 0;
     for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
@@ -502,6 +517,8 @@ window.addEventListener('mousemove', (e) => {
     return;
   }
   const over = overPet(e.clientX, e.clientY);
+  if (over && !wasOver && pending) reveal();          // le pasas el mouse: te dice lo que tenía guardado
+  wasOver = over;
   if (over) stroke(e.clientX); else strokeX = -1;
   setHit(over || !!(e.target as Element).closest?.('.hit'));
 });
@@ -537,7 +554,9 @@ window.addEventListener('mouseup', () => {
 canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(); });
 
 let lastMove = '', lastLine = '';
+let wasOver = false;
 function singleClick() {
+  if (pending) { reveal(); return; }
   const moves = ['jump', 'spin', 'nod', 'shy', 'wave'].filter((m) => m !== lastMove);
   lastMove = moves[rand(moves.length)];
   start(lastMove, lastMove === 'jump' ? 24 : 30);
@@ -553,7 +572,7 @@ const quiet = () => Date.now() < quietUntil;
 const LABELS: Record<string, string> = {
   idle: 'Mirándote', walk: 'Paseando', sit: 'Sentadito', look: 'Curioseando', wave: 'Saludándote', jump: 'Saltando de alegría',
   spin: 'Dando vueltitas', dizzy: 'Mareado', pet: 'Disfrutando tus caricias', startle: 'Asustado',
-  chase: 'Persiguiendo tu mouse', butterfly: 'Mirando una mariposa', ball: 'Jugando con su pelota', climb: 'Trepando como arañita', cling: 'Colgado de una ventana', peek: 'Jugando a las escondidas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude', meditate: 'Meditando contigo',
+  chase: 'Persiguiendo tu mouse', butterfly: 'Mirando una mariposa', ball: 'Jugando con su pelota', climb: 'Trepando como arañita', cling: 'Colgado de una ventana', peek: 'Jugando a las escondidas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', coffee: 'Tomando cafecito', think: 'Pensando con Claude', meditate: 'Meditando contigo',
 };
 
 function openPanel() {
@@ -812,19 +831,20 @@ function choice(title: string, ask: string, note: string, buttons: [string, () =
 
 async function offerRelax() {
   const d = await api.data();
+  lastRelax = Date.now();
   start('happy', 30);
-  choice('Un respiro', 'Hagamos una pausa. ¿Te propongo algo de lo que te gusta, ponemos música o meditamos 5 minutos?', '', [
+  choice('Un respiro', 'Hagamos una pausa. ¿Te propongo algo de lo que te gusta, ponemos música o meditamos 5 minutos?', stressReason(), [
     ['Algo que me guste', () => suggestFun(d.facts.length > 0)],
-    [d.music ? `Poner ${short(d.music, 16)}` : 'Poner música', () => { api.music(d.music); start('nod', 60); say('¡A relajarnos juntos!', 4); }],
-    ['Meditar', () => { meditateUntil = Date.now() + 5 * 60_000; start('meditate', 200); say('Respira conmigo… inhala… exhala…', 6); }],
+    [d.music ? `Poner ${short(d.music, 16)}` : 'Poner música', () => { api.music(d.music); rest(15); start('nod', 60); say('¡A relajarnos juntos!', 4); }],
+    ['Meditar', () => { rest(5); meditateUntil = Date.now() + 5 * 60_000; start('meditate', 200); say('Respira conmigo… inhala… exhala…', 6); }],
   ]);
 }
 
-async function suggestFun(knowsYou: boolean) {
+async function suggestFun(knowsYou: boolean, evening = false) {
   if (!knowsYou) return askAbout('series');
   start('think', 400);
-  const ans = await api.fun();
-  start('happy', 40);
+  const ans = await api.fun(evening);
+  rest(15); start('happy', 40); heartUntil = pet.t + 50;
   say(ans ? short(ans, 200) : '¿Una caminata corta? Te hará bien.', 9);
 }
 
@@ -849,18 +869,18 @@ const REACTIONS: Record<string, string> = {
 
 async function askAbout(key?: string) {
   const d = await api.data();
-  const q = QUESTIONS.find(([k]) => (key ? k === key : !d.known.includes(k)));
+  const q = QUESTIONS.find(([k]) => (key ? k === key : !d.known.includes(k) && !d.asked.skip.includes(k)));
   if (!q) { say('¡Ya me contaste todo!', 3); return; }
   const [k, question, hint] = q;
   setKind(panelEl, 'choice');
   const box = composer(hint || 'Escribe tu respuesta', '\uE724', async (a) => {
     closePanel(false);
-    await api.learn(k, a);
-    start('jump', 24);
+    await api.learn(k, a); api.asked(k, true);
+    start('jump', 24); heartUntil = pet.t + 50;
     say(T(REACTIONS[k] || '¡Anotado! Ya te conozco un poquito más.').replace('{a}', a), 4);
   });
   const no = el('button', 'link', 'Ahora no');
-  no.addEventListener('click', () => { closePanel(false); say('¡Va! Otro día me cuentas.', 3); });
+  no.addEventListener('click', () => { closePanel(false); api.asked(k, false); say('¡Va! Otro día me cuentas.', 3); });
   const foot = el('div', 'foot'); foot.append(no);
   panelEl.replaceChildren(header('Conociéndote', '', () => closePanel()), el('p', 'ask', question), box, foot);
   pet.waveUntil = pet.t + 40;
@@ -951,3 +971,82 @@ function openSettings() {
   panelEl.append(end);
   openPanel();
 }
+
+// ---------- cuidarte solito: no interrumpe; te hace señas y te lo dice cuando lo miras ----------
+let pending: { fn: () => void; icon: string; at: number } | null = null;
+const started = Date.now();
+let activeSince = started, lastRelax = started, lastCoffee = started, relaxUntil = 0;
+let lastQuestion = started - 80 * 60_000;            // la primera pregunta, a los 10 minutos
+const ASK_EVERY = 90 * 60_000, COFFEE_EVERY = 150 * 60_000, RELAX_EVERY = 60 * 60_000, STRESS_WORK = 90 * 60_000;
+
+function hint(fn: () => void, icon: string) { pending = { fn, icon, at: Date.now() }; }
+function reveal() {
+  if (!pending) return;
+  const { fn, icon } = pending;
+  pending = null;
+  if (icon === '♥') heartUntil = pet.t + 50;
+  start('happy', 25);
+  fn();
+}
+function rest(min: number) { relaxUntil = Date.now() + min * 60_000; activeSince = Date.now(); }   // una pausa cuenta como descanso
+
+let cssAt = 0, surface = '#fff', line = '#ddd';
+function hintBubble(t: number, top: number) {        // globito con un ícono: tengo algo que decirte
+  if (!cssAt || t - cssAt > 40) {
+    const cs = getComputedStyle(document.documentElement);
+    surface = cs.getPropertyValue('--surface').trim() || surface; line = cs.getPropertyValue('--line').trim() || line; cssAt = t;
+  }
+  const bx = 16 * S, by = top - 22 - (Math.floor(t / 8) % 2 ? 2 : 0);
+  ctx.fillStyle = surface; ctx.strokeStyle = line; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(bx + 0.5, by + 0.5, 26, 18, 7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx + 5, by + 18); ctx.lineTo(bx + 3, by + 23); ctx.lineTo(bx + 11, by + 18); ctx.fill();
+  ctx.fillStyle = PAL['#']; ctx.font = 'bold 11px "Segoe UI Symbol"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(pending!.icon, bx + 13, by + 10);
+  ctx.textBaseline = 'alphabetic';
+}
+
+function stressReason() {                            // por qué cree que necesitas un respiro, o '' si estás bien
+  const worked = Date.now() - activeSince;
+  if (worked > STRESS_WORK) return `Llevas ${Math.floor(worked / 60_000)} minutos sin parar.`;
+  if (switches.filter((s) => Date.now() - s < 600_000).length > 30) return 'Te veo saltando de ventana en ventana.';
+  if (new Date().getHours() >= 23) return 'Ya es tarde y seguimos trabajando.';
+  return '';
+}
+
+async function offerCoffee() {
+  lastCoffee = Date.now();
+  const d = await api.data();
+  if (!d.coffee) return askAbout('coffee');
+  start('coffee', 60);
+  choice('Cafecito', `¿Quieres un cafecito ${d.coffee}? Te lo preparo.`, '', [['Ahora no', () => {}], ['¡Sí, porfa!', () => {
+    rest(5); start('coffee', (5 * 60_000) / TICK); heartUntil = pet.t + 50;
+    say(`Aquí tienes tu café ${d.coffee}. ¡Disfrútalo!`, 5);
+  }]]);
+}
+
+function eveningPlan() {
+  api.data().then((d) => choice('Buen trabajo hoy', '¿Te propongo un plan para la noche con lo que te gusta?',
+    'Una peli, un capítulo, un directo o algo distinto.', [['Ahora no', () => {}], ['Sí, propónme algo', () => suggestFun(d.facts.length > 0, true)]]));
+}
+
+async function care() {
+  const now = Date.now();
+  if ((await api.idle()) > 5 * 60) activeSince = now;   // hiciste una pausa
+  if (pending && now - pending.at > 15 * 60_000) pending = null;   // si no lo miraste en 15 min, ya no importa
+  const busy = quiet() || focusEnd || meditateUntil || now < relaxUntil || panelEl.classList.contains('on') || permEl.classList.contains('on');
+  if (busy || pending) return;
+  const worked = now - activeSince;
+  if (new Date().getHours() >= 19 && worked > 2 * 60 * 60_000) {   // terminaste un buen día: te propone un plan
+    const d = await api.data();
+    if (!d.evening) { api.eveningDone(); hint(eveningPlan, '♥'); return; }
+  }
+  if (now - lastRelax > RELAX_EVERY && stressReason()) { lastRelax = now; hint(offerRelax, '☾'); }
+  else if (now - lastCoffee > COFFEE_EVERY && worked > 60 * 60_000) { lastCoffee = now; hint(offerCoffee, '☕'); }
+  else if (now - lastQuestion > ASK_EVERY) {
+    const d = await api.data();
+    const q = QUESTIONS.find(([k]) => !d.known.includes(k) && !d.asked.skip.includes(k));
+    if (q && d.asked.n < 3) { lastQuestion = now; hint(() => askAbout(q[0]), '?'); }   // no más de 3 al día
+  }
+}
+setInterval(() => { care().catch(() => {}); }, 30_000);
+setInterval(() => { if (pending && !quiet()) pet.waveUntil = pet.t + 30; }, 8_000);   // te hace señas para que lo mires

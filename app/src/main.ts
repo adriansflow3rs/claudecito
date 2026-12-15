@@ -1,6 +1,6 @@
 // Claudecito: una ventana transparente del tamaño del escritorio, siempre encima. Los clics la atraviesan
 // salvo cuando el mouse está sobre la mascota o sobre uno de sus globos.
-import { nativeTheme, shell, app, BrowserWindow, ipcMain, screen } from 'electron';
+import { powerMonitor, nativeTheme, shell, app, BrowserWindow, ipcMain, screen } from 'electron';
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -8,7 +8,7 @@ import { EVENTS, EventTail } from './events';
 import { fetchUsage, Usage } from './usage';
 import { askClaude, chatPrompt, funPrompt, latestSession, planPrompt, Turn } from './claude';
 import { watchWindows, Snapshot } from './windows';
-import { aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
+import { askedToday, aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
 
 let win: BrowserWindow | null = null;
 
@@ -62,11 +62,19 @@ ipcMain.handle('set-setting', (_e, key: string, value: string) =>
 ipcMain.handle('set-theme', (_e, mode: string) => { update((d) => { d.theme = mode; }); applyTheme(); return true; });
 ipcMain.handle('data', () => {
   const d = load();
-  return { tasks: d.tasks, day: d.day, name: d.profile?.name || '', facts: facts(d), known: Object.keys(d.profile || {}), music: musicTaste(d) };
+  return { tasks: d.tasks, day: d.day, name: d.profile?.name || '', facts: facts(d), known: Object.keys(d.profile || {}), music: musicTaste(d),
+    coffee: d.profile?.coffee || '', evening: d.evening === today(), asked: askedToday(d) };
 });
 ipcMain.handle('learn', (_e, key: string, value: string) => update((d) => { d.profile = { ...d.profile, [key]: value.trim() }; }) && true);
 ipcMain.handle('forget', () => update((d) => { d.profile = {}; d.music = []; d.seen = {}; }) && true);
-ipcMain.handle('fun', () => askClaude(funPrompt(latestSession(), lang(), aboutLine(load(), today()))));
+ipcMain.handle('fun', (_e, evening = false) => askClaude(funPrompt(latestSession(), lang(), aboutLine(load(), today()), !!evening)));
+ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());          // segundos sin tocar mouse ni teclado
+ipcMain.handle('asked', (_e, key: string, answered: boolean) => update((d) => {   // las preguntas de hoy (máximo 3)
+  const a = askedToday(d);
+  a.n += 1; if (!answered) a.skip.push(key);
+  d.asked = a;
+}) && true);
+ipcMain.handle('evening-done', () => update((d) => { d.evening = today(); }) && true);
 ipcMain.on('music', (_e, taste: string) => {       // tu música en Spotify si lo tienes; si no, en YouTube
   shell.openExternal('spotify:search:' + encodeURIComponent(taste || 'lofi relax')).catch(() =>
     shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent((taste || 'lofi') + ' relajante')));

@@ -7,7 +7,7 @@ import { ClaudeEvent, EventTail, parseLines } from './events';
 import { niceReset, parseUsage, usageDetails } from './usage';
 import { chatPrompt, clean, latestSession, sessionInfo } from './claude';
 import { parseSnap, watchWindows } from './windows';
-import { aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
+import { askedToday, aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
 
 assert.deepStrictEqual(parseLines('{"e":"done","t":1}\nroto\n\n{"x":1}\n').map((e) => e.e), ['done']);
 
@@ -85,6 +85,9 @@ assert.strictEqual(musicTaste(me), 'jazz');
 const line = aboutLine(me, '2026-01-05');
 assert.ok(line.includes('Su plan de hoy: tienda') && line.includes('te llamas: Ana') && line.includes('Tareas pendientes: x'));
 assert.ok(!aboutLine(me, '2026-01-06').includes('plan'), 'el plan de ayer no cuenta');
+// preguntas de hoy: se reinician cada día
+assert.deepStrictEqual(askedToday({ tasks: [], asked: { date: today(), n: 2, skip: ['coffee'] } }), { date: today(), n: 2, skip: ['coffee'] });
+assert.deepStrictEqual(askedToday({ tasks: [], asked: { date: '2020-01-01', n: 3, skip: ['x'] } }), { date: today(), n: 0, skip: [] });
 // tus ventanas
 assert.deepStrictEqual(parseSnap('1|42|7,10,20,410,320;8,0,0,500,300;\r'),
   { full: true, fg: 42, wins: [{ id: 7, x: 10, y: 20, width: 400, height: 300 }, { id: 8, x: 0, y: 0, width: 500, height: 300 }] });

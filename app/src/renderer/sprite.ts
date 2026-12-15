@@ -54,6 +54,7 @@ export function petRows(o: Look): string[] {
   };
   const L = [1, 2], R = [15, 16], up = Math.floor(t / 4) % 2;
   if (o.waving || st === 'wave') arm(R, up ? [0, 1] : [2, 3]);    // saluda con su manita
+  if (st === 'coffee' && Math.floor(t / 12) % 3 === 0) arm(R, [2, 3]);   // sorbito
   if (st === 'pet') rows[4][4] = rows[4][13] = 'p';    // sonrojado y feliz con tus caricias
   if (st === 'shy') { rows[4][4] = rows[4][13] = 'p'; arm(L, [5, 6]); arm(R, [5, 6]); }
   else if (st === 'jump') { arm(L, [1, 2]); arm(R, [1, 2]); }
