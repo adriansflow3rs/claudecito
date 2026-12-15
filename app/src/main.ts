@@ -1,6 +1,6 @@
 // Claudecito: una ventana transparente del tamaño del escritorio, siempre encima. Los clics la atraviesan
 // salvo cuando el mouse está sobre la mascota o sobre uno de sus globos.
-import { shell, app, BrowserWindow, ipcMain, screen } from 'electron';
+import { nativeTheme, shell, app, BrowserWindow, ipcMain, screen } from 'electron';
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -39,7 +39,17 @@ ipcMain.on('click-through', (_e, on: boolean) => win?.setIgnoreMouseEvents(on, {
 
 ipcMain.on('quit', () => app.quit());
 ipcMain.handle('session', () => latestSession());
-const lang = () => (app.getLocale().startsWith('es') ? 'es' : 'en');
+const setting = (k: string) => { const s = load().settings; return s && typeof s === 'object' ? (s as Record<string, string>)[k] : undefined; };
+const lang = () => {                                     // el idioma que elegiste en Ajustes, o el de tu Windows
+  const l = setting('lang');
+  return l === 'Español' ? 'es' : l === 'English' ? 'en' : app.getLocale().startsWith('es') ? 'es' : 'en';
+};
+// Tema claro, oscuro o como Windows: Electron se lo pasa a los colores de los globos (prefers-color-scheme)
+const applyTheme = () => { const t = load().theme; nativeTheme.themeSource = t === 'light' || t === 'dark' ? t : 'system'; };
+ipcMain.handle('settings', () => { const d = load(); return { settings: d.settings || {}, theme: d.theme || 'auto' }; });
+ipcMain.handle('set-setting', (_e, key: string, value: string) =>
+  update((d) => { d.settings = { ...(d.settings as object), [key]: value }; }) && true);
+ipcMain.handle('set-theme', (_e, mode: string) => { update((d) => { d.theme = mode; }); applyTheme(); return true; });
 ipcMain.handle('data', () => {
   const d = load();
   return { tasks: d.tasks, day: d.day, name: d.profile?.name || '', facts: facts(d), known: Object.keys(d.profile || {}), music: musicTaste(d) };
@@ -68,7 +78,7 @@ ipcMain.on('focus-window', () => win?.focus());                          // para
 let usage: { at: number; data: Usage | null; pending?: Promise<Usage | null> } = { at: 0, data: null };
 ipcMain.handle('usage', async (_e, fresh: boolean) => {
   if (!fresh && usage.data && Date.now() - usage.at < 5 * 60_000) return usage.data;   // no lo pide a cada rato
-  usage.pending ??= fetchUsage(app.getLocale().startsWith('es') ? 'es' : 'en').finally(() => (usage.pending = undefined));
+  usage.pending ??= fetchUsage(lang()).finally(() => (usage.pending = undefined));
   const data = await usage.pending;
   if (data) usage = { at: Date.now(), data };
   return data ?? usage.data;
@@ -104,6 +114,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();                                                             // ya hay un Claudecito abierto
 } else {
   app.whenReady().then(() => {
+    applyTheme();
     createWindow();
     screen.on('display-metrics-changed', fitToScreen);
     const tail = new EventTail(process.env.CLAUDECITO_EVENTS || EVENTS, (ev) => win?.webContents.send('claude-event', ev));

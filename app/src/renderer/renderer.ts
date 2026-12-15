@@ -1,6 +1,6 @@
 // La mascota: lógica a 20 pasos por segundo (como la versión en Python) y dibujo a 60 cuadros, suavizado entre pasos.
-import { petRows, PAL, S, COLS } from './sprite.js';
-import { T, askWords, doingWords } from './words.js';
+import { petRows, outfitPixels, PAL, S, COLS } from './sprite.js';
+import { T, askWords, doingWords, setLang } from './words.js';
 import { SPARK, el, header, menu, usageView, setKind, Usage, MenuItem } from './panels.js';
 
 interface Win { id: number; x: number; y: number; w: number; h: number }
@@ -25,14 +25,19 @@ declare global {
       doneTask(t: string): Promise<string[]>;
       plan(p: string): Promise<{ message: string; tasks: string[] } | null>;
       focusClaude(): void;
+      settings(): Promise<{ settings: Record<string, string>; theme: string }>;
+      setSetting(k: string, v: string): Promise<boolean>;
+      setTheme(m: string): Promise<boolean>;
     };
   }
 }
 const api = window.claudecito;
 
 const TICK = 50, GRAVITY = 1.3, WALK = 2.5;
-const W = COLS * S, H = 14 * S;                       // el canvas: 18 x 14 pixeles de mascota
+const W = COLS * S, H = 14 * S;                       // la mascota: 18 x 14 pixeles
+const HEAD = 4 * S;                                   // y arriba, lugar para el gorrito
 const canvas = document.getElementById('pet') as HTMLCanvasElement;
+canvas.height = H + HEAD;
 const ctx = canvas.getContext('2d')!;
 const tagEl = document.getElementById('tag')!;
 const bubbleEl = document.getElementById('bubble')!;
@@ -189,7 +194,11 @@ function think() {
   if (focusEnd) { start(Math.random() < 0.7 ? 'idle' : 'sit', 100); return; }   // en enfoque no se pasea
   if (panelEl.classList.contains('on') || permEl.classList.contains('on')) { start('idle', 40); return; }   // te espera quieto
   const plan = climbPlan(), hide = peekPlan();
-  const weights: Record<string, number> = { ...WEIGHTS, climb: plan ? 1.2 : 0, peek: hide ? 1 : 0 };
+  const k = ({ Poco: 0.35, Mucho: 1.8 } as Record<string, number>)[opt('move')] ?? 1;   // cuánto se mueve
+  const weights: Record<string, number> = {
+    ...WEIGHTS, walk: WEIGHTS.walk * k,
+    climb: plan && opt('climb') === 'Sí' ? 1.2 * k : 0, peek: hide && opt('hide') === 'Sí' ? 1 * k : 0,
+  };
   const pick = pickKey(weights);
   if (pick === 'climb') { cl = plan; start('climb', 1e9); return; }
   if (pick === 'peek') { pk = hide; start('peek', 1e9); return; }
@@ -234,7 +243,7 @@ function step() {
 // ---------- dibujo ----------
 function draw(alpha: number) {
   const x = pet.px + (pet.x - pet.px) * alpha, y = pet.py + (pet.y - pet.py) * alpha;
-  canvas.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  canvas.style.transform = `translate(${Math.round(x)}px, ${Math.round(y) - HEAD}px)`;
   const ground = onGround() && !pet.dragging;
   const moving = pet.moving && !pet.dragging;
   const rows = petRows({
@@ -247,7 +256,7 @@ function draw(alpha: number) {
   if (moving) bob = (t >> 1) % 2 ? 3 : 0;
   else if (pet.state === 'nod' && ground) bob = Math.floor(t / 4) % 2 ? 4 : 0;
   else if (ground) bob = Math.floor(t / 18) % 2 ? 2 : 0;   // respira
-  ctx.clearRect(0, 0, W, H);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H + HEAD); ctx.translate(0, HEAD);
   const top = (13 - rows.length) * S - bob;
   if (ground) {                                       // sombrita
     ctx.fillStyle = 'rgba(0,0,0,.16)';
@@ -257,6 +266,7 @@ function draw(alpha: number) {
     if (ch === '.') return;
     ctx.fillStyle = PAL[ch]; ctx.fillRect(rx * S, top + ry * S, S, S);
   }));
+  for (const [px, py, c] of outfitPixels(outfit())) { ctx.fillStyle = c; ctx.fillRect(px * S, top + py * S, S, S); }
   if (pet.state === 'jump' || (pet.state === 'happy' && t % 20 < 10)) sparkle(t);
   if (focusEnd) {                                     // barrita del enfoque sobre su cabeza
     const left = Math.max(0, (focusEnd - Date.now()) / FOCUS);
@@ -489,6 +499,7 @@ function openMenu() {
       : ['\uE7ED', 'No molestar', '', chooseQuiet],
     null,
     ['\uE77B', 'Lo que sé de ti', '', openAbout],
+    ['\uE713', 'Ajustes', '', openSettings],
     null,
     ['\uE711', 'Cerrar Claudecito', '', () => api.quit()],
   ];
@@ -673,7 +684,8 @@ function toggleFocus() {
   focusEnd = Date.now() + FOCUS; start('nod', 30);
   say('25 minutos de enfoque. ¡A darle!', 4);
 }
-function chime() {                                    // dos notitas suaves
+function chime() {                                    // dos notitas suaves, si activaste los sonidos
+  if (opt('sounds') !== 'Sí') return;
   const ac = new AudioContext();
   [660, 880].forEach((f, i) => {
     const o = ac.createOscillator(), g = ac.createGain();
@@ -797,3 +809,54 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 setInterval(updateTag, 1000);
 setTimeout(() => say('¡Hola! Soy Claudecito', 3), 800);
+
+// ---------- ajustes: los mismos que la versión en Python, guardados en el mismo archivo ----------
+const PREFS: [string, string, string[]][] = [      // [clave, nombre, opciones; la primera es la de siempre]
+  ['move', 'Cuánto se mueve', ['Normal', 'Poco', 'Mucho']],
+  ['climb', 'Trepar ventanas', ['Sí', 'No']],
+  ['hide', 'Esconderse tras ventanas', ['Sí', 'No']],
+  ['sounds', 'Sonidos', ['No', 'Sí']],
+  ['outfit', 'Ropita', ['Automática', 'Ninguna', 'Gorrito', 'Lentes', 'Audífonos']],
+  ['lang', 'Idioma / Language', ['Automático', 'Español', 'English']],
+];
+const THEMES: Record<string, string> = { auto: 'Automático', light: 'Claro', dark: 'Oscuro' };
+let prefs: Record<string, string> = {}, theme = 'auto';
+function opt(key: string) {
+  const options = PREFS.find((p) => p[0] === key)![2];
+  return options.includes(prefs[key]) ? prefs[key] : options[0];
+}
+function outfit() {                                  // automática: gorrito en diciembre
+  const o = opt('outfit');
+  return o === 'Automática' ? (new Date().getMonth() === 11 ? 'Gorrito' : 'Ninguna') : o;
+}
+api.settings().then((s) => { prefs = s.settings || {}; theme = s.theme in THEMES ? s.theme : 'auto'; setLang(opt('lang')); });
+
+function openSettings() {
+  setKind(panelEl, 'menu');
+  panelEl.replaceChildren(header('Ajustes', 'Toca una opción para cambiarla', () => closePanel()));
+  const row = (label: string, value: string, next: () => Promise<unknown>) => {
+    const b = el('button', 'item');
+    b.append(el('span', 'label', label), el('span', 'extra', value));
+    b.addEventListener('click', async () => { await next(); openSettings(); });
+    panelEl.append(b);
+  };
+  for (const [key, label, options] of PREFS) {
+    row(label, opt(key), () => {
+      const v = options[(options.indexOf(opt(key)) + 1) % options.length];
+      prefs = { ...prefs, [key]: v };
+      if (key === 'lang') setLang(v);
+      if (key === 'sounds' && v === 'Sí') chime();   // para que oigas cómo suena
+      return api.setSetting(key, v);
+    });
+  }
+  row('Tema', THEMES[theme], () => {
+    const order = Object.keys(THEMES);
+    theme = order[(order.indexOf(theme) + 1) % order.length];
+    return api.setTheme(theme);
+  });
+  const done = el('button', 'primary', 'Listo');
+  done.addEventListener('click', () => closePanel());
+  const end = el('div', 'row end'); end.append(done);
+  panelEl.append(end);
+  openPanel();
+}

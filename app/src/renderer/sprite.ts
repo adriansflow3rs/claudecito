@@ -61,3 +61,24 @@ export function petRows(o: Look): string[] {
   if (o.squash) out.splice(1, 1);                     // aplastadito al aterrizar
   return out;
 }
+
+/** Ropita, en pixeles contados desde la primera fila del cuerpo (las negativas quedan sobre su cabeza). */
+export function outfitPixels(o: string): [number, number, string][] {
+  const px: [number, number, string][] = [];
+  const ink = '#2b2f38', fill = (xs: number[], y: number, c: string) => xs.forEach((x) => px.push([x, y, c]));
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  if (o === 'Gorrito') {                              // gorrito navideño que se dobla hacia un lado
+    [[11, 13], [8, 13], [5, 12]].forEach(([a, b], i) => range(a, b).forEach((x) => px.push([x, i - 4, x > a ? '#d9363e' : '#b02a31'])));
+    fill(range(3, 14), -1, '#ece6da');
+    px.push([14, -5, '#ece6da'], [15, -5, '#ece6da'], [14, -4, '#ece6da']);   // pompón
+  } else if (o === 'Audífonos') {
+    fill(range(4, 13), -1, ink); px.push([3, 0, ink], [14, 0, ink]);
+    for (const y of [1, 2, 3]) px.push([2, y, ink], [15, y, ink]);
+    px.push([2, 2, '#d97757'], [15, 2, '#d97757']);
+  } else if (o === 'Lentes') {
+    for (const y of [2, 3]) fill([4, 5, 6, 11, 12, 13], y, '#1f1a17');
+    fill([7, 8, 9, 10], 2, '#1f1a17');
+    px.push([5, 2, '#6b7280'], [12, 2, '#6b7280']); // brillito
+  }
+  return px;
+}

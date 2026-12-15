@@ -18,5 +18,8 @@ contextBridge.exposeInMainWorld('claudecito', {
   fun: () => ipcRenderer.invoke('fun'),
   music: (taste: string) => ipcRenderer.send('music', taste),
   chat: (history: unknown, q: string) => ipcRenderer.invoke('chat', history, q),
+  settings: () => ipcRenderer.invoke('settings'),
+  setSetting: (k: string, v: string) => ipcRenderer.invoke('set-setting', k, v),
+  setTheme: (m: string) => ipcRenderer.invoke('set-theme', m),
   focusClaude: () => ipcRenderer.send('focus-claude'),
 });

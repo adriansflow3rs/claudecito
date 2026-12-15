@@ -1,5 +1,9 @@
 // Textos en español, con su versión en inglés si tu Windows está en inglés.
-const EN_LANG = !navigator.language.toLowerCase().startsWith('es');
+let EN_LANG = !navigator.language.toLowerCase().startsWith('es');
+/** El idioma de Ajustes: 'Español', 'English' o 'Automático' (el de tu Windows). */
+export function setLang(v: string) {
+  EN_LANG = v === 'English' || (v !== 'Español' && !navigator.language.toLowerCase().startsWith('es'));
+}
 
 const EN: Record<string, string> = {
   'Claude te pide permiso': 'Claude needs your permission',
@@ -21,6 +25,12 @@ const EN: Record<string, string> = {
   'Saludándote': 'Waving at you', 'Saltando de alegría': 'Jumping for joy', 'Dando vueltitas': 'Spinning', 'Asintiendo': 'Nodding',
   'Trepando como arañita': 'Climbing like a spider', 'Colgado de una ventana': 'Hanging off a window',
   'Jugando a las escondidas': 'Playing hide and seek', '¡Aquí estoy!': 'Here I am!',
+  'Ajustes': 'Settings', 'Toca una opción para cambiarla': 'Click an option to change it', 'Listo': 'Done',
+  'Cuánto se mueve': 'How much it moves', 'Trepar ventanas': 'Climb windows', 'Esconderse tras ventanas': 'Hide behind windows',
+  'Sonidos': 'Sounds', 'Ropita': 'Outfit', 'Tema': 'Theme', 'Idioma / Language': 'Idioma / Language',
+  'Normal': 'Normal', 'Poco': 'A little', 'Mucho': 'A lot', 'Sí': 'Yes', 'No': 'No', 'Automática': 'Automatic', 'Ninguna': 'None',
+  'Gorrito': 'Santa hat', 'Lentes': 'Sunglasses', 'Audífonos': 'Headphones', 'Automático': 'Automatic', 'Claro': 'Light', 'Oscuro': 'Dark',
+  'Español': 'Español', 'English': 'English',
   'Sonrojado': 'Blushing', 'Feliz': 'Happy', 'Pensando con Claude': 'Thinking with Claude',
   '¿En qué íbamos?': 'Where were we?', 'Hablar': 'Talk', 'Sabe en qué estás trabajando': 'Knows what you are working on',
   'Escríbele a Claudecito': 'Write to Claudecito', 'Relajarme un rato': 'Relax for a bit', 'Enfoque de 25 min': '25-min focus',
