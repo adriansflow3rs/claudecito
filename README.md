@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/adriansssflowers-crypto/claudecito/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/download-Windows-d97757?style=flat-square"></a>
-  <a href="https://adriansssflowers-crypto.github.io/claudecito/"><img alt="Live demo" src="https://img.shields.io/badge/live-demo-1f1e1d?style=flat-square"></a>
+  <a href="https://github.com/adriansflow3rs/claudecito/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/download-Windows-d97757?style=flat-square"></a>
+  <a href="https://adriansflow3rs.github.io/claudecito/"><img alt="Live demo" src="https://img.shields.io/badge/live-demo-1f1e1d?style=flat-square"></a>
   <img alt="Python 3" src="https://img.shields.io/badge/python-3-3776ab?style=flat-square">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-73726c?style=flat-square"></a>
 </p>
@@ -75,7 +75,7 @@ It also walks around your desktop, climbs your windows, and follows the Windows 
 
 **Windows, no Python needed**
 
-1. Download `Claudecito-Windows.zip` from the [latest release](https://github.com/adriansssflowers-crypto/claudecito/releases/latest).
+1. Download `Claudecito-Windows.zip` from the [latest release](https://github.com/adriansflow3rs/claudecito/releases/latest).
 2. Unzip it where you want to keep it, and open `Claudecito.exe`. The first run installs it.
 3. Open a new Claude Code session.
 
