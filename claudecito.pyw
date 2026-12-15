@@ -1403,8 +1403,6 @@ class Claudecito:
             if len(self.clicks) >= 3:                           # muchos clics: se sonroja
                 self.clicks = []
                 self.start('shy', 60)
-            elif self.state not in WORK | REACT | {'climb', 'cling', 'meditate', 'think'} and not self.pop:
-                self.start(random.choice(('happy', 'nod', 'jump')), 24)   # un toquecito: te responde
                 self.say('¡Ay, me da cosquillas!', 3)
                 if self.click_job:
                     self.root.after_cancel(self.click_job); self.click_job = None
