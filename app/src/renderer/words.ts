@@ -19,6 +19,8 @@ const EN: Record<string, string> = {
   '7 días': '7 days', 'Ahora no pude ver tu uso. Revisa que Claude Code tenga tu sesión abierta.': "I couldn't see your usage. Check that Claude Code is signed in.",
   'Mirándote': 'Watching you', 'Paseando': 'Strolling', 'Sentadito': 'Sitting', 'Curioseando': 'Looking around',
   'Saludándote': 'Waving at you', 'Saltando de alegría': 'Jumping for joy', 'Dando vueltitas': 'Spinning', 'Asintiendo': 'Nodding',
+  'Trepando como arañita': 'Climbing like a spider', 'Colgado de una ventana': 'Hanging off a window',
+  'Jugando a las escondidas': 'Playing hide and seek', '¡Aquí estoy!': 'Here I am!',
   'Sonrojado': 'Blushing', 'Feliz': 'Happy', 'Pensando con Claude': 'Thinking with Claude',
   '¿En qué íbamos?': 'Where were we?', 'Hablar': 'Talk', 'Sabe en qué estás trabajando': 'Knows what you are working on',
   'Escríbele a Claudecito': 'Write to Claudecito', 'Relajarme un rato': 'Relax for a bit', 'Enfoque de 25 min': '25-min focus',

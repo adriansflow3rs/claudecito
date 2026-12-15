@@ -50,6 +50,8 @@ export function petRows(o: Look): string[] {
   if (o.waving || st === 'wave') arm(R, up ? [0, 1] : [2, 3]);    // saluda con su manita
   if (st === 'shy') { rows[4][4] = rows[4][13] = 'p'; arm(L, [5, 6]); arm(R, [5, 6]); }
   else if (st === 'jump') { arm(L, [1, 2]); arm(R, [1, 2]); }
+  else if (st === 'climb') { const a = Math.floor(t / 3) % 2; arm(L, a ? [1, 2] : [4, 5]); arm(R, a ? [4, 5] : [1, 2]); }   // trepa con los bracitos
+  else if (st === 'cling') { arm(o.dir > 0 ? L : R, [1, 2]); arm(o.dir > 0 ? R : L, [4, 5]); }   // se agarra de la pared
   else if (o.falling) { const a = Math.floor(t / 2) % 2; arm(L, a ? [0, 1] : [1, 2]); arm(R, a ? [1, 2] : [0, 1]); }
 
   const legs = o.dragging || o.falling ? LEGS.dangle

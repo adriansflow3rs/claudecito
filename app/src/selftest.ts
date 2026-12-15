@@ -6,6 +6,7 @@ import * as path from 'path';
 import { ClaudeEvent, EventTail, parseLines } from './events';
 import { niceReset, parseUsage, usageDetails } from './usage';
 import { chatPrompt, clean, latestSession, sessionInfo } from './claude';
+import { parseSnap, watchWindows } from './windows';
 import { aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
 
 assert.deepStrictEqual(parseLines('{"e":"done","t":1}\nroto\n\n{"x":1}\n').map((e) => e.e), ['done']);
@@ -84,4 +85,16 @@ assert.strictEqual(musicTaste(me), 'jazz');
 const line = aboutLine(me, '2026-01-05');
 assert.ok(line.includes('Su plan de hoy: tienda') && line.includes('te llamas: Ana') && line.includes('Tareas pendientes: x'));
 assert.ok(!aboutLine(me, '2026-01-06').includes('plan'), 'el plan de ayer no cuenta');
-console.log('ok');
+// tus ventanas
+assert.deepStrictEqual(parseSnap('1|42|7,10,20,410,320;8,0,0,500,300;\r'),
+  { full: true, fg: 42, wins: [{ id: 7, x: 10, y: 20, width: 400, height: 300 }, { id: 8, x: 0, y: 0, width: 500, height: 300 }] });
+assert.deepStrictEqual(parseSnap('0|0|'), { full: false, fg: 0, wins: [] });
+assert.strictEqual(parseSnap('Add-Type: error'), null);
+// y de verdad: el PowerShell compila y cuenta lo que hay en pantalla
+const watcher = watchWindows((snap) => {
+  watcher.kill(); clearTimeout(giveUp);
+  assert.ok(Array.isArray(snap.wins) && snap.fg > 0, 've la ventana activa');
+  console.log('ventanas que ve:', snap.wins.length, '| pantalla completa:', snap.full);
+  console.log('ok');
+});
+const giveUp = setTimeout(() => { watcher.kill(); console.error('el PowerShell de ventanas no respondió'); process.exit(1); }, 30_000);

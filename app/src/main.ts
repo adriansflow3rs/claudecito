@@ -7,6 +7,7 @@ import * as path from 'path';
 import { EVENTS, EventTail } from './events';
 import { fetchUsage, Usage } from './usage';
 import { askClaude, chatPrompt, funPrompt, latestSession, planPrompt, Turn } from './claude';
+import { watchWindows, Snapshot } from './windows';
 import { aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
 
 let win: BrowserWindow | null = null;
@@ -80,6 +81,25 @@ ipcMain.on('focus-claude', () => {
   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true }, () => {});
 });
 
+// Se esconde si pones algo en pantalla completa (un juego, un video) y le cuenta al dibujo dónde están tus ventanas
+let lastWins = '', hidden = false;
+function onWindows(s: Snapshot) {
+  if (!win) return;
+  if (s.full !== hidden && !win.webContents.isLoading()) {
+    hidden = s.full;
+    if (hidden) win.hide(); else win.showInactive();
+  }
+  const area = screen.getPrimaryDisplay().workArea;
+  const wins = s.wins.map((w) => {
+    const r = screen.screenToDipRect(null, w);
+    return { id: w.id, x: r.x - area.x, y: r.y - area.y, w: r.width, h: r.height };
+  }).filter((w) => w.x < area.width && w.x + w.w > 0 && w.y < area.height && w.y + w.h > 0);   // solo las de esta pantalla
+  const h = win.getNativeWindowHandle();
+  const mine = s.fg === Number(h.length >= 8 ? h.readBigUInt64LE(0) : h.readUInt32LE(0));   // si la activa es Claudecito
+  const msg = JSON.stringify({ fg: mine ? -1 : s.fg, wins });
+  if (msg !== lastWins) { lastWins = msg; win.webContents.send('windows', JSON.parse(msg)); }
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();                                                             // ya hay un Claudecito abierto
 } else {
@@ -88,6 +108,8 @@ if (!app.requestSingleInstanceLock()) {
     screen.on('display-metrics-changed', fitToScreen);
     const tail = new EventTail(process.env.CLAUDECITO_EVENTS || EVENTS, (ev) => win?.webContents.send('claude-event', ev));
     tail.start();
+    const watcher = watchWindows(onWindows);
+    app.on('will-quit', () => watcher.kill());
   });
   app.on('window-all-closed', () => app.quit());
 }

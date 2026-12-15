@@ -3,11 +3,13 @@ import { petRows, PAL, S, COLS } from './sprite.js';
 import { T, askWords, doingWords } from './words.js';
 import { SPARK, el, header, menu, usageView, setKind, Usage, MenuItem } from './panels.js';
 
+interface Win { id: number; x: number; y: number; w: number; h: number }
 interface ClaudeEvent { e: string; tool?: string; what?: string; detail?: string; cwd?: string; t: number }
 declare global {
   interface Window {
     claudecito: {
       onEvent(cb: (ev: ClaudeEvent) => void): void;
+      onWindows(cb: (m: { fg: number; wins: Win[] }) => void): void;
       setClickThrough(on: boolean): void;
       quit(): void;
       focusWindow(): void;
@@ -43,10 +45,31 @@ export const pet = {
   x: 200, y: 0, vx: 0, vy: 0, px: 200, py: 0,        // x, y = esquina de arriba del canvas; px, py = paso anterior
   dir: 1, state: 'idle', until: 60, t: 0, t0: 0,
   dragging: false, blinkUntil: 0, squashUntil: 0, waveUntil: 0,
-  busy: false, doing: '', doingAt: 0,
+  busy: false, doing: '', doingAt: 0, moving: false,
 };
 const floorY = () => window.innerHeight - H + S;      // la fila de sombra queda bajo sus pies
-const onGround = () => pet.y >= floorY() - 0.5;
+let groundY = 0;                                       // el piso bajo él ahora: la barra de tareas o una ventana
+const onGround = () => pet.y >= groundY - 0.5;
+
+// ---------- tus ventanas: camina encima, trepa por sus costados y se esconde detrás ----------
+let wins: Win[] = [], perchId = 0, standId = 0;
+api.onWindows((m) => { wins = m.wins; if (m.fg !== -1) perchId = m.fg; });   // si la activa es él, deja la de antes
+const winById = (id: number) => (id ? wins.find((w) => w.id === id) : undefined);
+const topOf = (r: Win) => r.y - H + S;                   // dónde queda él parado encima de esa ventana
+const centerX = () => pet.x + W / 2;
+const inside = (r: Win, x: number, y: number) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+/** ¿Otra ventana de más adelante tapa ese punto de r? Entonces él no lo puede usar. */
+const covered = (r: Win, x: number, y: number) => wins.slice(0, wins.indexOf(r)).some((o) => inside(o, x, y));
+
+/** [piso, ventana] bajo sus pies: la ventana activa o a la que se subió, si está justo debajo; si no, la barra de tareas. */
+function ground(): [number, number] {
+  let g = floorY(), on = 0;
+  for (const id of [perchId, standId]) {
+    const r = winById(id), slack = id === standId ? 60 : 2;   // si la ventana sube un poco, la sigue
+    if (r && r.y > 60 && r.x < centerX() && centerX() < r.x + r.w && pet.y <= topOf(r) + slack && topOf(r) < g) [g, on] = [topOf(r), id];
+  }
+  return [g, on];
+}
 
 function start(state: string, ticks: number) {
   pet.state = state; pet.until = pet.t + ticks; pet.t0 = pet.t;
@@ -54,37 +77,152 @@ function start(state: string, ticks: number) {
 }
 
 const WEIGHTS: Record<string, number> = { idle: 2, walk: 3, sit: 1, look: 0.8, wave: 0.4, jump: 0.3, spin: 0.3, nod: 0.3, shy: 0.2 };
+const pick = <X>(xs: X[], w: (x: X) => number) => {
+  let r = Math.random() * xs.reduce((a, x) => a + w(x), 0);
+  return xs.find((x) => (r -= w(x)) < 0) ?? xs[0];
+};
+const between = (a: number, b: number) => a + Math.random() * (b - a);
+
+// Trepar como arañita: camina hasta el costado de una ventana (o el borde de la pantalla), sube, se queda pegado y decide.
+interface Climb { x: number; face: number; top: number; id: number; rect: Win | null; goal: number; end: number }
+let cl: Climb | null = null;
+function climbPlan(): Climb | null {
+  const cx = centerX(), floor = floorY(), onFloor = Math.abs(pet.y - floor) <= 2;
+  const stand = winById(standId), onTop = !!stand && Math.abs(pet.y - topOf(stand)) <= 2;
+  const list = onTop ? [stand!] : onFloor ? wins.filter((r) => Math.abs(cx - (r.x + r.w / 2)) < 900) : [];
+  const walls: [number, number, number, Win | null][] = [];   // [x donde se pega, hacia dónde mira, cima, ventana]
+  for (const r of list) {
+    if (r.y < 120 || topOf(r) > floor) continue;
+    for (const sd of [-1, 1]) {                       // por fuera de la ventana, mirando hacia ella
+      if (covered(r, sd < 0 ? r.x : r.x + r.w, r.y + 10)) continue;
+      const tx = (sd < 0 ? r.x : r.x + r.w) + sd * 8 * S - W / 2;
+      if (tx >= 0 && tx <= window.innerWidth - W) walls.push([tx, -sd, topOf(r), r]);
+    }
+  }
+  if (onFloor) walls.push([-3 * S, -1, H, null], [window.innerWidth - W + 3 * S, 1, H, null]);   // los bordes de la pantalla
+  if (!walls.length) return null;
+  const [x, face, top, r] = pick(walls, (w) => 1 / (60 + Math.abs(pet.x - w[0])));   // mejor lo que está cerca
+  const hi = top + H * 0.6, lo = floor - H * 0.6;
+  const goal = onTop ? (lo > hi ? between(hi, lo) : floor) : r && Math.random() < 0.3 ? top : lo > hi ? between(hi, lo) : top;
+  return { x, face, top, id: r?.id ?? 0, rect: r ? { ...r } : null, goal, end: pet.t + 3000 };
+}
+
+function climbStep() {
+  const c = cl, p = c && winById(c.id);
+  const moved = c?.rect && (!p || Math.abs(p.x - c.rect.x) + Math.abs(p.y - c.rect.y) + Math.abs(p.w - c.rect.w) > 6);
+  if (!c || moved || pet.t > c.end || busyUI()) { cl = null; start('idle', 30); pet.vy = 0.1; return; }   // se suelta y cae
+  const floor = floorY();
+  if (Math.abs(pet.x - c.x) > 3 && pet.state === 'climb' && (Math.abs(pet.y - floor) <= 2 || Math.abs(pet.y - c.top) <= 2)) {
+    pet.dir = c.x > pet.x ? 1 : -1;                   // todavía camina hacia la pared
+    pet.x += pet.dir * Math.min(WALK, Math.abs(c.x - pet.x)); pet.moving = true;
+    return;
+  }
+  pet.x = c.x; pet.dir = c.face;
+  if (pet.state === 'cling') {                        // pegadito a la pared, mirando alrededor
+    if (pet.t < pet.until) return;
+    const r = Math.random(), hi = c.top + H * 0.6, lo = floor - H * 0.6;
+    if (r < 0.3 && pet.y - hi > 20) c.goal = between(hi, pet.y - 10);   // un poco más arriba
+    else if (r < 0.5 && c.rect) c.goal = c.top;                          // hasta arriba de la ventana
+    else if (r < 0.7 && lo - pet.y > 20) c.goal = between(pet.y + 10, lo);
+    else if (r < 0.85) c.goal = floor;
+    else {                                                               // se suelta de un saltito
+      cl = null; start('happy', 20);
+      pet.vx = -c.face * between(1.5, 3); pet.vy = -4;
+      return;
+    }
+    start('climb', 1e9);
+    return;
+  }
+  pet.moving = true;
+  const step = c.goal < pet.y ? 2 : 3;                // baja más rápido que sube
+  pet.y += Math.max(-step, Math.min(step, c.goal - pet.y));
+  if (Math.abs(pet.y - c.goal) > 0.5) return;
+  if (c.goal === c.top && c.rect) {                   // llegó arriba: se sube encima
+    pet.x += c.face * 14 * S; standId = c.id; cl = null; start('happy', 25);
+  } else if (c.goal >= floor - 1) { cl = null; start('idle', 30); }
+  else start('cling', 80 + rand(240));
+}
+
+// Esconderse detrás de una ventana: entra caminando, espera, se asoma a mirarte y a veces vuelve a esconderse.
+interface Peek { id: number; rect: Win; side: number; phase: 'go' | 'in' | 'hide' | 'out' | 'look' | 'leave'; until: number }
+let pk: Peek | null = null;
+function peekPlan(): Peek | null {
+  const cx = centerX(), z = (id: number) => wins.findIndex((w) => w.id === id);
+  const options = wins.filter((r) => r.id !== standId && (!standId || z(r.id) < z(standId)) &&   // solo las que están delante
+    r.y <= pet.y + 3 * S && r.y + r.h >= pet.y + H - 4 * S && (cx < r.x || cx > r.x + r.w) && Math.min(Math.abs(cx - r.x), Math.abs(cx - r.x - r.w)) < 700 &&
+    !covered(r, cx < r.x ? r.x : r.x + r.w, pet.y + H / 2));             // el borde por donde se asoma tiene que verse
+  if (!options.length) return null;
+  const r = options[rand(options.length)];
+  return { id: r.id, rect: { ...r }, side: cx < r.x ? -1 : 1, phase: 'go', until: 0 };
+}
+const peekX = (p: Peek, where: number) => (p.side < 0 ? p.rect.x : p.rect.x + p.rect.w) + p.side * where - W / 2;
+const hidden = () => pet.state === 'peek' && pk && pk.phase !== 'go' ? pk.rect : null;   // lo que la ventana le tapa
+
+function peekStep() {
+  const p = pk, r = p && winById(p.id);
+  if (!p || !r || r.x !== p.rect.x || r.y !== p.rect.y || r.w !== p.rect.w || r.h !== p.rect.h || busyUI()) { pk = null; start('idle', 30); return; }
+  const to = (x: number) => {                         // camina hacia x; true cuando llegó
+    if (Math.abs(pet.x - x) <= 2) { pet.x = x; return true; }
+    pet.dir = x > pet.x ? 1 : -1; pet.x += pet.dir * Math.min(WALK, Math.abs(x - pet.x)); pet.moving = true;
+    return false;
+  };
+  const out = peekX(p, W / 2 + 2), inside = peekX(p, -(W / 2 + 4)), peek = peekX(p, -2 * S);
+  if (p.phase === 'go' && to(out)) p.phase = 'in';
+  else if (p.phase === 'in' && to(inside)) { p.phase = 'hide'; p.until = pet.t + 40 + rand(80); }
+  else if (p.phase === 'hide' && pet.t >= p.until) p.phase = 'out';
+  else if (p.phase === 'out' && to(peek)) {
+    p.phase = 'look'; p.until = pet.t + 50 + rand(60); pet.dir = p.side;
+    if (Math.random() < 0.3) say('👀', 2);
+  } else if (p.phase === 'look' && pet.t >= p.until) {
+    if (Math.random() < 0.35) p.phase = 'in';         // otra vez a esconderse
+    else p.phase = 'leave';
+  } else if (p.phase === 'leave' && to(out)) {
+    pk = null; start('happy', 20);
+    if (Math.random() < 0.4) say('¡Aquí estoy!', 2);
+  }
+}
+const busyUI = () => panelEl.classList.contains('on') || permEl.classList.contains('on') || quiet();
+
 function think() {
   if (quiet()) { start('sit', 200); return; }                  // no molestar: sentadito y quieto
   if (Date.now() < meditateUntil) { start('meditate', 200); return; }
   if (focusEnd) { start(Math.random() < 0.7 ? 'idle' : 'sit', 100); return; }   // en enfoque no se pasea
   if (panelEl.classList.contains('on') || permEl.classList.contains('on')) { start('idle', 40); return; }   // te espera quieto
-  let r = Math.random() * Object.values(WEIGHTS).reduce((a, b) => a + b, 0);
-  const pick = Object.keys(WEIGHTS).find((k) => (r -= WEIGHTS[k]) < 0) || 'idle';
+  const plan = climbPlan(), hide = peekPlan();
+  const weights: Record<string, number> = { ...WEIGHTS, climb: plan ? 1.2 : 0, peek: hide ? 1 : 0 };
+  const pick = pickKey(weights);
+  if (pick === 'climb') { cl = plan; start('climb', 1e9); return; }
+  if (pick === 'peek') { pk = hide; start('peek', 1e9); return; }
   if (pick === 'walk') pet.dir = Math.random() < 0.5 ? -1 : 1;
   const ticks: Record<string, number> = { idle: 60 + rand(80), walk: 40 + rand(70), sit: 100 + rand(120), look: 60 };
   start(pick, ticks[pick] ?? 30 + rand(10));
 }
 const rand = (n: number) => Math.floor(Math.random() * n);
+const pickKey = (w: Record<string, number>) => pick(Object.keys(w), (k) => w[k]);
 
 // ---------- un paso de lógica ----------
 function step() {
   pet.px = pet.x; pet.py = pet.y; pet.t++;
   if (pet.t > pet.blinkUntil + 60 && Math.random() < 0.02) pet.blinkUntil = pet.t + 3;
+  pet.moving = false;
   if (pet.dragging) return;
+  if (pet.state === 'climb' || pet.state === 'cling') { climbStep(); groundY = 1e9; return; }   // pegado a la pared
   if (pet.t >= pet.until) think();
 
-  const floor = floorY();
-  if (!onGround() || pet.vy < 0) {                    // en el aire: cae
+  const [floor, on] = ground();
+  groundY = floor;
+  if (pet.y < floor - 0.5 || pet.vy < 0) {            // en el aire: cae
     pet.vy += GRAVITY;
     pet.y = Math.min(floor, pet.y + pet.vy);
     pet.x += pet.vx;
     if (pet.y >= floor) {                             // aterriza
       if (pet.vy > 8) pet.squashUntil = pet.t + 3;
-      pet.vy = 0; pet.vx = 0;
+      pet.vy = 0; pet.vx = 0; standId = on;
     }
-  } else if (pet.state === 'walk') {
-    pet.x += pet.dir * WALK;
+  } else {
+    pet.y = floor; standId = on;                      // si la ventana se mueve, se va con ella
+    if (pet.state === 'walk') { pet.x += pet.dir * WALK; pet.moving = true; }
+    else if (pet.state === 'peek') peekStep();
   }
   const maxX = window.innerWidth - W;
   if (pet.x < 0 || pet.x > maxX) {                    // rebota en el borde de la pantalla
@@ -98,7 +236,7 @@ function draw(alpha: number) {
   const x = pet.px + (pet.x - pet.px) * alpha, y = pet.py + (pet.y - pet.py) * alpha;
   canvas.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   const ground = onGround() && !pet.dragging;
-  const moving = pet.state === 'walk' && ground;
+  const moving = pet.moving && !pet.dragging;
   const rows = petRows({
     state: pet.state, t: pet.t, dir: pet.dir, dragging: pet.dragging, falling: pet.vy > 3 && !pet.dragging,
     blink: pet.t < pet.blinkUntil, moving, squash: pet.t < pet.squashUntil,
@@ -129,6 +267,8 @@ function draw(alpha: number) {
     ctx.fillStyle = `rgba(217,119,87,${0.12 + 0.1 * Math.sin(t / 10)})`;
     ctx.beginPath(); ctx.ellipse(W / 2, top + 5 * S, 8.5 * S, 5 * S, 0, 0, Math.PI * 2); ctx.fill();
   }
+  const r = hidden();
+  if (r) ctx.clearRect(r.x - Math.round(x), r.y - Math.round(y), r.w, r.h);   // la parte que queda detrás de la ventana
   placeOverlays(x, y);
 }
 
@@ -140,7 +280,8 @@ function lookDir(x: number) {
   }
   if (pet.state === 'look') return [-1, 0, 1, 0][Math.floor(pet.t / 15) % 4];
   if (pet.state === 'spin') return [-1, 1][Math.floor(pet.t / 4) % 2];
-  if (pet.state === 'walk') return pet.dir;
+  if (pet.state === 'cling') return [pet.dir, 0, -pet.dir, 0][Math.floor(pet.t / 25) % 4];
+  if (pet.state === 'walk' || pet.state === 'climb' || pet.state === 'peek') return pet.dir;
   return 0;
 }
 
@@ -247,7 +388,7 @@ let hit = false;
 function setHit(on: boolean) {
   if (on !== hit) { hit = on; api.setClickThrough(!on); }
 }
-const overPet = (x: number, y: number) => x >= pet.x + S && x <= pet.x + W - S && y >= pet.y + 2 * S && y <= pet.y + H;
+const overPet = (x: number, y: number) => !(hidden() && inside(hidden()!, x, y)) && x >= pet.x + S && x <= pet.x + W - S && y >= pet.y + 2 * S && y <= pet.y + H;
 
 let down: { x: number; y: number; ox: number; oy: number; moved: boolean; hist: [number, number, number][] } | null = null;
 window.addEventListener('mousemove', (e) => {
@@ -255,6 +396,7 @@ window.addEventListener('mousemove', (e) => {
   if (down) {
     if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3) {
       down.moved = true; pet.dragging = true; canvas.classList.add('dragging');
+      cl = pk = null; standId = 0;
     }
     if (down.moved) {
       pet.x = pet.px = e.clientX - down.ox; pet.y = pet.py = Math.min(floorY(), e.clientY - down.oy);
@@ -311,7 +453,7 @@ let quietUntil = 0, usage: Usage | null = null, warned = '';
 const quiet = () => Date.now() < quietUntil;
 const LABELS: Record<string, string> = {
   idle: 'Mirándote', walk: 'Paseando', sit: 'Sentadito', look: 'Curioseando', wave: 'Saludándote', jump: 'Saltando de alegría',
-  spin: 'Dando vueltitas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude', meditate: 'Meditando contigo',
+  spin: 'Dando vueltitas', climb: 'Trepando como arañita', cling: 'Colgado de una ventana', peek: 'Jugando a las escondidas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude', meditate: 'Meditando contigo',
 };
 
 function openPanel() {
@@ -644,7 +786,7 @@ async function openAbout() {
 }
 
 // ---------- bucle ----------
-pet.y = pet.py = floorY(); pet.x = pet.px = window.innerWidth * 0.7;
+pet.y = pet.py = groundY = floorY(); pet.x = pet.px = window.innerWidth * 0.7;
 let acc = 0, last = performance.now();
 function frame(now: number) {
   acc += Math.min(250, now - last); last = now;
