@@ -30,6 +30,11 @@ def tool_words(tool, inp):
         return 'pidiendo ayuda a otro agente', str(inp.get('description', ''))
     if tool == 'TodoWrite':
         return 'ordenando sus pendientes', ''
+    if tool == 'AskUserQuestion':
+        qs = inp.get('questions') or [{}]
+        return 'haciéndote una pregunta', str(qs[0].get('question', '')) if isinstance(qs[0], dict) else ''
+    if tool == 'ExitPlanMode':
+        return 'mostrándote su plan', ''
     if tool.startswith('mcp__'):
         name = tool.split('__')[1]
         return 'usando ' + ('una conexión' if re.fullmatch(r'[0-9a-f-]{20,}', name) else name.replace('plugin_', '')), ''
@@ -68,7 +73,7 @@ HOOKS = {'UserPromptSubmit': None, 'Stop': None, 'Notification': None, 'PostTool
          'PreToolUse': None, 'PermissionRequest': None}   # solo miran: nunca aprueban ni rechazan nada
 ASKS = {'Bash': 'correr un comando', 'PowerShell': 'correr un comando', 'Edit': 'editar {f}', 'MultiEdit': 'editar {f}',
         'Write': 'escribir {f}', 'NotebookEdit': 'editar {f}', 'Read': 'leer {f}', 'WebFetch': 'abrir una página',
-        'WebSearch': 'buscar en internet', 'Task': 'pedir ayuda a otro agente', 'Agent': 'pedir ayuda a otro agente'}
+        'WebSearch': 'buscar en internet', 'AskUserQuestion': 'hacerte una pregunta', 'ExitPlanMode': 'mostrarte su plan', 'Task': 'pedir ayuda a otro agente', 'Agent': 'pedir ayuda a otro agente'}
 
 
 def short_path(path):
@@ -315,7 +320,7 @@ LABELS = {'code': 'Programando contigo', 'chat': 'Chateando', 'music': 'Bailando
 GESTURES = {'wave': 0.5, 'clap': 0.3, 'jump': 0.3, 'yawn': 0.25, 'shy': 0.2, 'spin': 0.3, 'nod': 0.3, 'butterfly': 0.4}
 REACT = {'dizzy', 'pet', 'startle'}
 # Ajustes: (clave, nombre, opciones en orden; la primera es la de siempre)
-SETTINGS = [('move', 'Cuánto se mueve', ('Normal', 'Poco', 'Mucho')),
+PREFS = [('move', 'Cuánto se mueve', ('Normal', 'Poco', 'Mucho')),
             ('climb', 'Trepar ventanas', ('Sí', 'No')),
             ('chase', 'Jugar con tu mouse', ('Sí', 'No')),
             ('talk', 'Cuánto habla', ('Normal', 'Poco')),
@@ -976,6 +981,8 @@ EN_PATTERNS = [(re.compile(a), b) for a, b in [
     (r'\bordenando sus pendientes\b', 'organizing its to-dos'), (r'\bpidiendo ayuda a otro agente\b', 'asking another agent for help'),
     (r'\bun archivo\b', 'a file'), (r'\bcorrer un comando\b', 'run a command'), (r'\babrir una página\b', 'open a page'),
     (r'\beditar\b', 'edit'), (r'\bescribir\b', 'write'), (r'\bleer\b', 'read'), (r'\busar una herramienta\b', 'use a tool'),
+    (r'\bhaciéndote una pregunta\b', 'asking you a question'), (r'\bhacerte una pregunta\b', 'ask you a question'),
+    (r'\bmostrándote su plan\b', 'showing you its plan'), (r'\bmostrarte su plan\b', 'show you its plan'),
     (r'\btrabajando\b', 'working'), (r'\bprogramando\b', 'coding'), (r'\bescuchando música\b', 'listening to music'),
     (r'\bviendo videos\b', 'watching videos'), (r'\bdiseñando\b', 'designing'), (r'\btrabajando con datos\b', 'working with data'),
     (r'\bescribiendo\b', 'writing'), (r'\bchateando\b', 'chatting'),
@@ -1906,7 +1913,7 @@ class Claudecito:
         self.root.after(int(secs * 1000 + len(text) * 8), lambda: self.hush(b))
 
     def opt(self, key):
-        return self.data.get('settings', {}).get(key) or next(o for k, _, o in SETTINGS if k == key)[0]
+        return self.data.get('settings', {}).get(key) or next(o for k, _, o in PREFS if k == key)[0]
 
     def quiet(self):
         return time.time() < self.quiet_until or self.hidden
@@ -1939,7 +1946,7 @@ class Claudecito:
         win.configure(highlightthickness=1, highlightbackground=LINE)
         spark_header(win, 'Ajustes', 'Haz clic en una opción para cambiarla')
         tk.Frame(win, bg=SURFACE, height=6).pack()
-        for key, name, options in SETTINGS:
+        for key, name, options in PREFS:
             row = tk.Frame(win, bg=SURFACE, cursor='hand2'); row.pack(fill='x', padx=6)
             ws = [tk.Label(row, text=name, bg=SURFACE, fg=INK, font=(SANS, 10), anchor='w'),
                   tk.Label(row, text=self.opt(key), bg=SURFACE, fg=SOFT, font=(SANS, 10))]
@@ -2238,7 +2245,7 @@ class Claudecito:
         card = tk.Frame(c, bg=SURFACE)
         spark_header(card, 'Claude te pide permiso', where)
         f = os.path.basename(ev.get('detail', '')) if ev.get('tool') not in ('Bash', 'PowerShell') else ''
-        ask = ASKS.get(ev.get('tool', ''), '').format(f=f or 'un archivo') or ev.get('what', 'usar una herramienta').replace('usando', 'usar', 1)
+        ask = ASKS.get(ev.get('tool', ''), '').format(f=f or 'un archivo') or (ev.get('what') or 'trabajando').replace('usando', 'usar', 1).replace('trabajando', 'usar una herramienta')
         tk.Label(card, text=f'Quiere {ask}', bg=SURFACE, fg=INK, font=(SERIF, 13), wraplength=320, justify='left').pack(anchor='w', padx=18, pady=(6, 0))
         if ev.get('detail'):
             box = tk.Frame(card, bg=BEIGE); box.pack(fill='x', padx=16, pady=(10, 0))
@@ -2963,6 +2970,8 @@ def _selftest():
     assert watching_from_title('Ver Andor | Disney+') == ('series', 'Andor', '')
     assert tool_words('mcp__1a59c906-04da-521d-bda7__read', {})[0] == 'usando una conexión'
     assert tool_words('mcp__github__create_pr', {})[0] == 'usando github'
+    assert isinstance(SETTINGS, str) and SETTINGS.endswith('settings.json')   # que nada pise la ruta de Claude Code
+    assert tool_words('AskUserQuestion', {'questions': [{'question': '¿Cuál?'}]}) == ('haciéndote una pregunta', '¿Cuál?')
     utc = datetime.timezone.utc
     t0 = datetime.datetime(2026, 12, 15, tzinfo=utc)
     assert auth_verdict(None)[0] == 'off' and auth_verdict({'loggedIn': False})[0] == 'off'
