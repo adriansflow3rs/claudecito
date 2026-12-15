@@ -86,6 +86,22 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
 footer p{max-width:none}
 .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:28px;margin-top:28px;align-items:start}
 .shots figure{margin:0}
+.hero{position:relative}
+.langs{position:absolute;top:14px;right:max(5vw,16px);display:flex;background:#ffffff59;border-radius:99px;padding:3px}
+.langs button{min-height:34px;padding:0 13px;border-radius:99px;background:transparent;color:var(--ink);font-weight:600;font-size:14px}
+.langs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.langs button:hover{background:#ffffff80}.langs button[aria-pressed=true]:hover{background:#2c2a27}
+.know{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);margin-top:28px;align-items:start}
+@media(max-width:860px){.know{grid-template-columns:minmax(0,1fr)}}
+.about{background:var(--bg);border:0.5px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 14px 34px -22px #0007}
+.about header{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;margin-bottom:12px}
+.about header .spark{width:18px;height:18px}
+.about .row{display:grid;grid-template-columns:150px 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.about .k{color:var(--mut);font-size:14px}
+.about p{color:var(--mut);font-size:13px;margin:12px 0 0}
+.know h3{margin:4px 0 10px}
+.learn{margin:0 0 24px;padding-left:20px;color:var(--mut)}.learn li{margin-bottom:6px}
+.idea{position:relative;background:var(--bg);border:0.5px solid var(--line);border-radius:14px;padding:10px 14px;font:16px/1.4 Georgia,serif;margin:0 0 12px;box-shadow:0 8px 20px -14px #0006;max-width:56ch}
 .shots img{display:block;max-width:100%;height:auto;border-radius:12px;border:0.5px solid var(--line);box-shadow:0 10px 30px -18px #0006}
 .shots figcaption{margin-top:10px;color:var(--mut);font-size:15px}
 @media(prefers-reduced-motion:reduce){.bub,.tag,.perm{transition:none}}
@@ -94,16 +110,18 @@ footer p{max-width:none}
 <body>
 
 <section class="band hero">
+  <div class="langs" role="group" aria-label="Idioma / Language"><button id="l-es" lang="es">ES</button><button id="l-en" lang="en">EN</button></div>
   <div class="wrap">
     <div>
       <h1>Claudecito, el compañero de escritorio de Claude Code</h1>
-      <p>Una mascota que vive en tu pantalla: te muestra qué está haciendo Claude, te cuenta cuándo te pide permiso, recuerda qué estás construyendo y te cuida mientras trabajas.</p>
+      <p>Una mascota que vive en tu pantalla: te muestra qué está haciendo Claude, te cuenta cuándo te pide permiso, aprende tus gustos y te propone planes que de verdad te apetecen.</p>
       <p>Pruébalo: dale una orden a Claude y mira cómo reacciona.</p>
       <div class="btns" id="btns">
         <button id="b-busy">Pedirle algo a Claude</button>
         <button id="b-need">Claude pide permiso</button>
         <button id="b-commit">Hacer un commit</button>
         <button id="b-tests">Correr los tests</button>
+        <button id="b-plan">Proponme un plan</button>
       </div>
       <p class="note">La demo se reproduce sola si no tocas nada.</p>
       <div class="btns"><a class="get" href="https://github.com/adriansflow3rs/claudecito/releases/latest">Descargar para Windows</a><a class="get alt" href="https://github.com/adriansflow3rs/claudecito">Ver en GitHub</a></div>
@@ -125,6 +143,36 @@ footer p{max-width:none}
   </div>
 </section>
 
+<section class="band" style="background:var(--card)">
+  <div class="wrap">
+    <h2>Te conoce, y te cuida con lo que te gusta</h2>
+    <p class="lead">Claudecito no es un asistente genérico. Poco a poco aprende tus gustos y los usa para proponerte pausas y planes que de verdad te apetecen.</p>
+    <div class="know">
+      <div class="about" aria-label="Ejemplo">
+        <header id="about-h"><span>Lo que sé de ti</span></header>
+        <div class="row"><span class="k">Tus series</span><span class="v">Arcane, One Piece</span></div>
+        <div class="row"><span class="k">Tus películas</span><span class="v">Interstellar, Your Name</span></div>
+        <div class="row"><span class="k">Streamers y youtubers</span><span class="v">Ibai, Midudev</span></div>
+        <div class="row"><span class="k">Lo que más escuchas</span><span class="v">Bad Bunny, música lofi</span></div>
+        <div class="row"><span class="k">Tu cafecito</span><span class="v">Con leche y poquita azúcar</span></div>
+        <p>Todo se guarda solo en tu PC. Lo borras con un clic.</p>
+      </div>
+      <div>
+        <h3>Cómo te conoce</h3>
+        <ul class="learn">
+          <li>Te pregunta poquito a poco, unas pocas preguntas al día, y puedes saltarlas.</li>
+          <li>Nota la música que suena en Spotify o YouTube Music.</li>
+          <li>Nota lo que ves en Twitch, Crunchyroll, Disney+, Prime Video y Max.</li>
+        </ul>
+        <h3>Qué te propone</h3>
+        <p class="idea">Llevas 2 horas sin parar. ¿Un capítulo de Arcane y vuelves con la cabeza fresca?</p>
+        <p class="idea">Ibai está en directo. ¿Lo vemos 15 minutos y seguimos?</p>
+        <p class="idea">Buen trabajo hoy. Si te encantó Interstellar, esta noche prueba Arrival: también juega con el tiempo.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="band">
   <div class="wrap">
     <h2>Puedes dejar la terminal: él te avisa</h2>
@@ -134,8 +182,6 @@ footer p{max-width:none}
       <div><h3>Te cuenta qué permiso pide</h3><p>Cuando Claude necesita tu permiso, Claudecito se queda quieto y te lo muestra en su globo: qué quiere hacer y el comando exacto. Tú decides en Claude Code; él nunca aprueba nada.</p></div>
       <div><h3>Tu uso de Claude, a la vista</h3><p>Cuánto llevas de tu sesión y de la semana, y cuándo se reinicia, sin escribir comandos. Te avisa solo si pasas el 80%.</p></div>
       <div><h3>Recuerda qué estás creando</h3><p>Lee tus sesiones de Claude Code en tu PC y te dice en qué ibas. Con doble clic le preguntas lo que quieras, y responde sabiendo en qué proyecto estás.</p></div>
-      <div><h3>Aprende tus <span>gustos</span></h3><p>Tu música, tus series y películas favoritas, los streamers y youtubers que sigues. Lo nota en lo que escuchas y ves, y te pregunta poquito a poco. Todo se queda en tu PC.</p></div>
-      <div><h3>Te propone planes buenos</h3><p>Tras mucho rato sin parar, te sugiere una pausa hecha para ti: un capítulo de tu serie, un directo, tu música o una caminata. Al final del día, un plan para la noche, como una peli parecida a las que te encantan.</p></div>
       <div><h3>Vive en tu escritorio</h3><p>Camina, se sube a las ventanas y trepa por sus bordes, y saca su laptop, su cuaderno o su gráfica según lo que estés haciendo tú.</p></div>
     </div>
   </div>
@@ -186,7 +232,7 @@ footer p{max-width:none}
       <li><b>Permisos que no se pierden.</b> Si Claude espera tu aprobación mientras estás en otra ventana, lo ves en tu escritorio y no pierdes minutos.</li>
       <li><b>Menos ventanas que vigilar.</b> Las tareas largas de Claude se pueden dejar corriendo mientras haces otra cosa.</li>
       <li><b>Presencia de marca.</b> El personaje de Claude Code acompaña al usuario fuera de la terminal, de forma tierna y no invasiva.</li>
-      <li><b>Bienestar real.</b> Pausas, música y meditación cuando el trabajo se alarga, sin notificaciones molestas.</li>
+      <li><b>Un compañero que te conoce.</b> Aprende tus gustos y te propone pausas y planes que te apetecen, sin notificaciones molestas.</li>
       <li><b>Fácil de integrar.</b> Todo lo que necesita ya existe: los hooks y el CLI de Claude Code.</li>
     </ul>
   </div>
@@ -206,11 +252,16 @@ const LEGS={stand:["....d.d....d.d....","....d.d....d.d...."],stepA:["....d.d...
 const LAPTOP=["LLLLLLLLLLL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LLLLLLLLLLL...","BBBBBBBBBBBBBB",".bbbbbbbbbbbb."];
 const HEART=[".pp.pp.","ppppppp",".ppppp.","..ppp..","...p..."];
 const CODE=['#7ee787','#79c0ff','#ffa657','#d2a8ff','#f2cc60'];
+let lang='es';try{lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('cc-lang')||(navigator.language.startsWith('es')?'es':'en')}catch(e){}
+const L=(es,en)=>lang==='en'?en:es;
+const EN={"Claudecito, el compañero de escritorio de Claude Code": "Claudecito, the desktop companion for Claude Code", "Una mascota que vive en tu pantalla: te muestra qué está haciendo Claude, te cuenta cuándo te pide permiso, aprende tus gustos y te propone planes que de verdad te apetecen.": "A pet that lives on your screen: it shows what Claude is doing, tells you when Claude needs your permission, learns what you like and suggests plans you actually want.", "Pruébalo: dale una orden a Claude y mira cómo reacciona.": "Try it: give Claude a task and watch how it reacts.", "Pedirle algo a Claude": "Ask Claude for something", "Claude pide permiso": "Claude asks permission", "Hacer un commit": "Make a commit", "Correr los tests": "Run the tests", "Proponme un plan": "Suggest a plan", "La demo se reproduce sola si no tocas nada.": "The demo plays by itself if you don’t touch anything.", "Descargar para Windows": "Download for Windows", "Ver en GitHub": "View on GitHub", "Sesión de ejemplo. La mascota y sus reacciones son las de la app real.": "Sample session. The pet and its reactions are the ones from the real app.", "Te conoce, y te cuida con lo que te gusta": "It gets to know you, and cares for you with what you love", "Claudecito no es un asistente genérico. Poco a poco aprende tus gustos y los usa para proponerte pausas y planes que de verdad te apetecen.": "Claudecito is not a generic assistant. Little by little it learns your tastes, and uses them to suggest breaks and plans you actually want.", "Lo que sé de ti": "What I know about you", "Tus series": "Your series", "Tus películas": "Your movies", "Streamers y youtubers": "Streamers and YouTubers", "Lo que más escuchas": "What you play most", "Tu cafecito": "Your coffee", "Bad Bunny, música lofi": "Bad Bunny, lofi music", "Con leche y poquita azúcar": "With milk and a little sugar", "Todo se guarda solo en tu PC. Lo borras con un clic.": "Everything is saved only on your PC. Erase it with one click.", "Cómo te conoce": "How it gets to know you", "Te pregunta poquito a poco, unas pocas preguntas al día, y puedes saltarlas.": "It asks a little at a time, just a few questions a day, and you can skip them.", "Nota la música que suena en Spotify o YouTube Music.": "It notices the music playing on Spotify or YouTube Music.", "Nota lo que ves en Twitch, Crunchyroll, Disney+, Prime Video y Max.": "It notices what you watch on Twitch, Crunchyroll, Disney+, Prime Video and Max.", "Qué te propone": "What it suggests", "Llevas 2 horas sin parar. ¿Un capítulo de Arcane y vuelves con la cabeza fresca?": "Two hours without a break. An episode of Arcane, and back with a fresh mind?", "Ibai está en directo. ¿Lo vemos 15 minutos y seguimos?": "Ibai is live. Watch for 15 minutes and then keep going?", "Buen trabajo hoy. Si te encantó Interstellar, esta noche prueba Arrival: también juega con el tiempo.": "Good work today. If you loved Interstellar, try Arrival tonight: it plays with time too.", "Puedes dejar la terminal: él te avisa": "Leave the terminal: it lets you know", "Claude Code trabaja minutos enteros solo. Hoy hay que volver a mirar la ventana para saber si terminó o si espera un permiso. Claudecito lo dice con un gesto y un globo corto, solo cuando estás en otra ventana.": "Claude Code works on its own for minutes at a time. Today you have to go back to the window to see if it finished or is waiting for permission. Claudecito tells you with a gesture and a short speech bubble, only when you are in another window.", "Ves qué hace Claude <span>en vivo</span>": "See what Claude does, <span>live</span>", "Una etiquetita sobre su cabeza dice lo que hace Claude en ese momento: editando carrito.py, corriendo los tests, buscando en internet. Salta cuando termina y aplaude los commits.": "A small label above its head shows what Claude is doing right now: editing cart.py, running the tests, searching the web. It jumps when Claude finishes and claps for commits.", "Te cuenta qué permiso pide": "It tells you what permission Claude needs", "Cuando Claude necesita tu permiso, Claudecito se queda quieto y te lo muestra en su globo: qué quiere hacer y el comando exacto. Tú decides en Claude Code; él nunca aprueba nada.": "When Claude needs your permission, Claudecito stops and shows it in its speech bubble: what Claude wants to do and the exact command. You decide in Claude Code; it never approves anything.", "Tu uso de Claude, a la vista": "Your Claude usage, in sight", "Cuánto llevas de tu sesión y de la semana, y cuándo se reinicia, sin escribir comandos. Te avisa solo si pasas el 80%.": "How much of your session and week you have used, and when it resets, without typing commands. It warns you only past 80%.", "Recuerda qué estás creando": "It remembers what you are building", "Lee tus sesiones de Claude Code en tu PC y te dice en qué ibas. Con doble clic le preguntas lo que quieras, y responde sabiendo en qué proyecto estás.": "It reads your Claude Code sessions on your PC and tells you where you left off. Double-click it to ask anything, and it answers knowing your project.", "Vive en tu escritorio": "It lives on your desktop", "Camina, se sube a las ventanas y trepa por sus bordes, y saca su laptop, su cuaderno o su gráfica según lo que estés haciendo tú.": "It walks, climbs onto your windows and up their edges, and takes out its laptop, notebook or chart depending on what you are doing.", "Se siente parte de Claude": "It feels like part of Claude", "Sus ventanas hablan el idioma de la app de Claude: el destello naranja, letra serif cuando habla Claudecito y la misma caja para escribir.": "Its windows speak the language of the Claude app: the orange spark, a serif font when Claudecito talks, and the same box to type in. The app itself is in Spanish.", "Habla contigo con doble clic": "Talks with you on double-click", "Tu uso, sin escribir comandos": "Your usage, no commands needed", "Todo a un clic derecho": "Everything one right-click away", "Se conecta con los hooks de Claude Code": "It connects through Claude Code hooks", "No hace falta tocar Claude Code: usa la configuración de hooks que ya existe.": "Claude Code doesn’t need to change: it uses the hooks setting that already exists.", "Claude Code dispara un hook cuando recibe un pedido, cuando usa una herramienta, cuando pide permiso y cuando termina.": "Claude Code fires a hook when it gets a prompt, uses a tool, asks for permission and finishes.", "El hook anota un evento corto en un archivo local, en segundo plano, sin hacer esperar a Claude.": "The hook writes a short event to a local file, in the background, without making Claude wait.", "Claudecito lee ese archivo cada segundo y reacciona. Solo mira: nunca responde ni aprueba nada por ti.": "Claudecito reads that file every second and reacts. It only watches: it never answers or approves anything for you.", "Ya funciona como prototipo": "It already works as a prototype", "Lo uso a diario en Windows. Se instala y se quita con doble clic.": "I use it every day on Windows. It installs and uninstalls with a double-click.", "1 archivo": "1 file", "Python con tkinter, sin dependencias extra": "Python with tkinter, no extra dependencies", "Lo que aprende de ti se guarda solo en tu PC": "What it learns about you stays only on your PC", "La IA pasa por tu propio Claude Code, sin otra clave": "AI goes through your own Claude Code, no other key", "Probado en Windows 11; Mac sería el siguiente paso": "Tested on Windows 11; Mac would be the next step", "Por qué tendría sentido en Claude Code": "Why it would make sense in Claude Code", "Claude Code ya tiene una mascota que aparece al abrirlo. Claudecito la saca de la terminal y la vuelve útil todo el día.": "Claude Code already has a mascot that appears when you open it. Claudecito brings it out of the terminal and makes it useful all day.", "<b>Permisos que no se pierden.</b> Si Claude espera tu aprobación mientras estás en otra ventana, lo ves en tu escritorio y no pierdes minutos.": "<b>No missed permissions.</b> If Claude waits for your approval while you are in another window, you see it on your desktop and lose no time.", "<b>Menos ventanas que vigilar.</b> Las tareas largas de Claude se pueden dejar corriendo mientras haces otra cosa.": "<b>Fewer windows to watch.</b> Claude’s long tasks can run while you do something else.", "<b>Presencia de marca.</b> El personaje de Claude Code acompaña al usuario fuera de la terminal, de forma tierna y no invasiva.": "<b>Brand presence.</b> The Claude Code character keeps people company outside the terminal, in a friendly, unobtrusive way.", "<b>Un compañero que te conoce.</b> Aprende tus gustos y te propone pausas y planes que te apetecen, sin notificaciones molestas.": "<b>A companion that knows you.</b> It learns your tastes and suggests breaks and plans you want, without noisy notifications.", "<b>Fácil de integrar.</b> Todo lo que necesita ya existe: los hooks y el CLI de Claude Code.": "<b>Easy to integrate.</b> Everything it needs already exists: Claude Code hooks and the CLI.", "Propuesta de concepto hecha por un usuario de Claude Code. No es un producto oficial de Anthropic; el personaje de Claude Code pertenece a Anthropic.": "A concept proposal by a Claude Code user. Not an official Anthropic product; the Claude Code character belongs to Anthropic.", "Claude Code · tienda": "Claude Code · shop", "Chat con Claudecito: preguntas en qué ibas y responde que estaban con el carrito de la tienda": "Chat with Claudecito: you ask where you left off and it answers you were working on the shop cart", "Ventana Tu uso de Claude con la sesión actual al 62% y la semana al 9%": "Usage window with the current session at 62% and the week at 9%", "Menú de Claudecito con opciones como En qué íbamos, Hablar, Tus tareas y Tu uso de Claude": "Claudecito’s menu with options such as where we left off, talk, your tasks and your Claude usage"};
+const SEL='h1,h2,h3,p:not(.perm *),li,.btns button,figcaption,a.get,.facts strong,.facts span,.bar span,.about .k,.about .v,.about header span';
 const C=32,R=14,TOP=4,PX=14,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cv=document.getElementById('pet'),ctx=cv.getContext('2d'),desk=document.getElementById('desk');
 const term=document.getElementById('term'),bub=document.getElementById('bub'),tag=document.getElementById('tag'),perm=document.getElementById('perm');
 const SPARK='<svg class="spark" viewBox="-10 -10 20 20" aria-hidden="true">'+[1,.72,.92,.66,.98,.78,.88,.7,.95,.74].map((k,i)=>{const a=Math.PI*2*i/10+.3;return `<line x1="0" y1="0" x2="${(Math.cos(a)*8*k).toFixed(1)}" y2="${(Math.sin(a)*8*k).toFixed(1)}"/>`}).join('')+'</svg>';
 document.head.insertAdjacentHTML('beforeend','<style>.spark line{stroke:#d97757;stroke-width:2.2;stroke-linecap:round}</style>');
+document.getElementById('about-h').insertAdjacentHTML('afterbegin',SPARK);
 cv.width=C*6;cv.height=R*6;
 let x=60,dir=1,st='walk',until=40,t=0,heart=0,lines=[],code=[3,6,4,5,2],busy=false,auto=true,bubT=0;
 
@@ -258,36 +309,44 @@ function start(s,n){st=s;until=t+n}
 function doing(text){if(text){tag.innerHTML=SPARK;tag.append(text);tag.classList.add('show')}else tag.classList.remove('show')}
 function ask(show){
   if(!show){perm.classList.remove('show');return}
-  perm.innerHTML='<small>'+SPARK+'Claude te pide permiso</small><b>Quiere correr un comando</b><code>npm install stripe</code><p>Apruébalo o recházalo en Claude Code.</p>';
+  perm.innerHTML='<small>'+SPARK+L('Claude te pide permiso','Claude needs your permission')+'</small><b>'+L('Quiere correr un comando','It wants to run a command')+'</b><code>npm install stripe</code><p>'+L('Apruébalo o recházalo en Claude Code.','Approve or deny it in Claude Code.')+'</p>';
   doing('');bub.classList.remove('show');perm.classList.add('show');place();
 }
 
-const work=['● Leyendo src/carrito.py','● Editando src/carrito.py  +42 −3','● Editando templates/carrito.html','● Corriendo pytest  12 pasaron','● Revisando el total con descuento'];
-const live=['leyendo carrito.py','editando carrito.py','editando carrito.html','corriendo los tests','revisando el total'];
+const work=()=>L(['● Leyendo src/carrito.py','● Editando src/carrito.py  +42 −3','● Editando templates/carrito.html','● Corriendo pytest  12 pasaron','● Revisando el total con descuento'],
+  ['● Reading src/cart.py','● Editing src/cart.py  +42 −3','● Editing templates/cart.html','● Running pytest  12 passed','● Checking the discounted total']);
+const live=()=>L(['leyendo carrito.py','editando carrito.py','editando carrito.html','corriendo los tests','revisando el total'],
+  ['reading cart.py','editing cart.py','editing cart.html','running the tests','checking the total']);
+const ideas=()=>L(['¿Un capítulo de Arcane y vuelves con la cabeza fresca?','Ibai está en directo. ¿15 minutos y seguimos?','Pon tu música lofi y camina un ratito.'],
+  ['An episode of Arcane, and back with a fresh mind?','Ibai is live. 15 minutes and then back to it?','Put on your lofi music and take a short walk.']);
+let idea=0;
 let timers=[];
 function later(ms,f){timers.push(setTimeout(f,ms))}
 function clear(){timers.forEach(clearTimeout);timers=[]}
 function act(e){
   if(e==='busy'){
-    busy=true;start('type',9999);line('> agrega el carrito de compras','u');
-    work.forEach((w,i)=>later(900+i*900,()=>{line(w,'c');doing(live[i])}));
-    later(900+work.length*900+300,()=>act('done'));
+    busy=true;start('type',9999);line(L('> agrega el carrito de compras','> add a shopping cart'),'u');
+    const ws=work(),lv=live();
+    ws.forEach((w,i)=>later(900+i*900,()=>{line(w,'c');doing(lv[i])}));
+    later(900+ws.length*900+300,()=>act('done'));
   }else if(e==='done'){
-    busy=false;doing('');line('✓ Listo: el carrito ya suma productos y descuentos.','g');start('jump',24);say('¡Claude terminó!','Claudecito',3.5);
+    busy=false;doing('');line(L('✓ Listo: el carrito ya suma productos y descuentos.','✓ Done: the cart now adds products and discounts.'),'g');start('jump',24);say(L('¡Claude terminó!','Claude is done!'),'Claudecito',3.5);
   }else if(e==='need'){
-    busy=false;ask(false);line('> agrega pagos con Stripe','u');
-    later(500,()=>{line('? ¿Permitir que Claude ejecute: npm install stripe? (s/n)','y');start('wave',70);ask(true)});
-    later(5000,()=>{line('s','u');ask(false);line('● Instalando stripe','c');start('jump',20)});
+    busy=false;ask(false);line(L('> agrega pagos con Stripe','> add payments with Stripe'),'u');
+    later(500,()=>{line(L('? ¿Permitir que Claude ejecute: npm install stripe? (s/n)','? Allow Claude to run: npm install stripe? (y/n)'),'y');start('wave',70);ask(true)});
+    later(5000,()=>{line(L('s','y'),'u');ask(false);line(L('● Instalando stripe','● Installing stripe'),'c');start('jump',20)});
   }else if(e==='commit'){
-    line('$ git commit -m "Agrega el carrito"','u');line('[main 3f2a1c9] Agrega el carrito','g');start('clap',36);heart=40;say('¡Commit!','Claudecito',3);
+    line(L('$ git commit -m "Agrega el carrito"','$ git commit -m "Add the cart"'),'u');line(L('[main 3f2a1c9] Agrega el carrito','[main 3f2a1c9] Add the cart'),'g');start('clap',36);heart=40;say('¡Commit!','Claudecito',3);
   }else if(e==='tests'){
-    line('$ pytest','u');later(700,()=>{line('14 passed in 0.82s','g');start('clap',36);say('Tests en verde','Claudecito',3)});
+    line('$ pytest','u');later(700,()=>{line('14 passed in 0.82s','g');start('clap',36);say(L('Tests en verde','Tests are green'),'Claudecito',3)});
+  }else if(e==='plan'){
+    busy=false;doing('');start('jump',24);heart=40;say(ideas()[idea++%3],L('Una idea para ti','An idea for you'),5);
   }
 }
-const story=[['busy',0],['need',7600],['commit',14000],['tests',18500]];
+const story=[['busy',0],['need',7600],['commit',14000],['tests',18500],['plan',22500]];
 let loopT;
-function play(){clear();ask(false);doing('');story.forEach(([e,ms])=>later(ms,()=>act(e)));loopT=setTimeout(()=>{if(auto)play()},23500)}
-for(const e of ['busy','need','commit','tests'])document.getElementById('b-'+e).addEventListener('click',()=>{auto=false;clearTimeout(loopT);clear();ask(false);doing('');act(e)});
+function play(){clear();ask(false);doing('');story.forEach(([e,ms])=>later(ms,()=>act(e)));loopT=setTimeout(()=>{if(auto)play()},29000)}
+for(const e of ['busy','need','commit','tests','plan'])document.getElementById('b-'+e).addEventListener('click',()=>{auto=false;clearTimeout(loopT);clear();ask(false);doing('');act(e)});
 
 function tick(){
   t++;
@@ -306,11 +365,28 @@ function tick(){
 }
 const ro=new ResizeObserver(()=>{x=Math.min(x,desk.clientWidth-cv.clientWidth*.45)});ro.observe(desk);
 x=desk.clientWidth*.75;
-line('Claude Code · listo','c');
+function setLang(l){
+  lang=l;try{localStorage.setItem('cc-lang',l)}catch(e){}
+  document.documentElement.lang=l;
+  document.title=L('Claudecito para Claude Code','Claudecito for Claude Code');
+  const miss=[];
+  for(const el of document.querySelectorAll(SEL)){
+    el.dataset.es??=el.innerHTML.trim();
+    const en=EN[el.dataset.es];if(l==='en'&&en===undefined&&!/^[\w\s,%+.·-]+$/.test(el.dataset.es))miss.push(el.dataset.es);
+    el.innerHTML=l==='en'?(en??el.dataset.es):el.dataset.es;
+  }
+  for(const im of document.querySelectorAll('img[alt]')){im.dataset.es??=im.alt;im.alt=l==='en'?(EN[im.dataset.es]??im.dataset.es):im.dataset.es}
+  cv.setAttribute('aria-label',L('Claudecito, la mascota en pixel art','Claudecito, the pixel-art pet'));
+  for(const b of document.querySelectorAll('.langs button'))b.setAttribute('aria-pressed',b.id==='l-'+l);
+  document.getElementById('clock').textContent=new Date().toLocaleTimeString(l,{hour:'2-digit',minute:'2-digit'});
+  clear();ask(false);doing('');bub.classList.remove('show');busy=false;lines=[];line(L('Claude Code · listo','Claude Code · ready'),'c');
+  if(miss.length)console.warn('sin traducir',miss);
+}
+for(const l of ['es','en'])document.getElementById('l-'+l).addEventListener('click',()=>{setLang(l);if(auto){clearTimeout(loopT);setTimeout(play,800)}});
+setLang(lang);
 draw();place();
 setInterval(tick,90);
 if(!still)setTimeout(play,1200);else act('need');
-const now=new Date();document.getElementById('clock').textContent=now.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
 }
 </script>
 </body>
