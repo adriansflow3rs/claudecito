@@ -2,7 +2,7 @@
 Abrir:  pythonw claudecito.pyw      Autoprueba:  python claudecito.pyw --test
 Clic = recordatorio · Arrastrar = lanzarlo · Clic derecho = menú
 """
-import ctypes, datetime, glob, urllib.parse, json, os, queue, random, re, shutil, subprocess, sys, threading, time
+import ctypes, datetime, glob, math, urllib.parse, json, os, queue, random, re, shutil, subprocess, sys, threading, time
 import tkinter as tk
 
 DATA = os.path.expanduser('~/.claudecito.json')
@@ -309,8 +309,10 @@ LABELS = {'code': 'Programando contigo', 'chat': 'Chateando', 'music': 'Bailando
           'coffee': 'Tomando cafecito', 'happy': 'Feliz', 'think': 'Pensando con Claude',
           'climb': 'Trepando como arañita', 'cling': 'Colgado de una ventana', 'meditate': 'Meditando contigo',
           'wave': 'Saludándote', 'clap': 'Aplaudiendo', 'jump': 'Saltando de alegría', 'yawn': 'Bostezando',
-          'shy': 'Sonrojado', 'spin': 'Dando vueltitas', 'nod': 'Asintiendo'}
-GESTURES = {'wave': 0.5, 'clap': 0.3, 'jump': 0.3, 'yawn': 0.25, 'shy': 0.2, 'spin': 0.3, 'nod': 0.3}
+          'shy': 'Sonrojado', 'spin': 'Dando vueltitas', 'nod': 'Asintiendo', 'dizzy': 'Mareado', 'pet': 'Disfrutando tus caricias',
+          'startle': 'Asustado', 'chase': 'Persiguiendo tu mouse', 'butterfly': 'Mirando una mariposa', 'ball': 'Jugando con su pelota'}
+GESTURES = {'wave': 0.5, 'clap': 0.3, 'jump': 0.3, 'yawn': 0.25, 'shy': 0.2, 'spin': 0.3, 'nod': 0.3, 'butterfly': 0.4}
+REACT = {'dizzy', 'pet', 'startle'}   # reacciones a ti: nada las interrumpe
 WORK = {name for name, _ in ACTIVITIES}
 PROPS_LEFT = ('code', 'write', 'design', 'data')
 LAPTOP = ["LLLLLLLLLLL...",
@@ -357,9 +359,12 @@ def work_area():
     r = RECT(); user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)   # pantalla sin la barra de tareas
     return r
 
-def cursor_x():
+def cursor_pos():
     p = POINT(); user32.GetCursorPos(ctypes.byref(p))
-    return p.x
+    return p.x, p.y
+
+def cursor_x():
+    return cursor_pos()[0]
 
 def foreground_rect():
     """Rectángulo de la ventana activa; 'mine' si es Claudecito; None si no sirve de piso."""
@@ -807,6 +812,7 @@ class Claudecito:
         self.switches, self.relax_until, self.cl = [], 0, None
         self.pending = None                # algo que decirte cuando lo mires
         self.heart_until, self.clicks = 0, []
+        self.mouse, self.strokes, self.last_startle = (0, 0), [], 0
         self.playing, self.last_music_check = None, 0       # canción que suena ahora
         self.last_question = time.time() - ASK_EVERY + 20 * 60   # primera pregunta a los 20 min
         self.claude_busy = False
@@ -834,6 +840,7 @@ class Claudecito:
         self.cv.bind('<ButtonRelease-1>', self.release)
         self.cv.bind('<Button-3>', self.menu)
         self.cv.bind('<Double-Button-1>', self.chat_click)
+        self.cv.bind('<Motion>', self.stroke)            # lo acaricias pasando el mouse de lado a lado
         self.cv.bind('<Enter>', self.reveal)              # pasas el mouse: te dice lo que guardaba
         self.place()
         r.after(900, self.greet_or_remind)
@@ -850,11 +857,20 @@ class Claudecito:
         if self.sleeping or self.blink or st in ('meditate', 'yawn'):
             for e in EYES:
                 rows[3][e] = 'K'                                # ojitos cerrados
-        elif st in ('happy', 'clap', 'jump') or self.dragging:
+        elif st in ('happy', 'clap', 'jump', 'pet') or self.dragging:
             for e in EYES:
                 rows[2][e] = rows[3][e - 1] = rows[3][e + 1] = 'K'   # ojitos ^ ^
+        elif st == 'dizzy':                                     # ojitos que dan vueltas
+            for i, e in enumerate(EYES):
+                k = (t // 4 + i * 2) % 4
+                rows[2 + (k > 1)][e + (-1 if k in (0, 3) else 1) * (k % 2)] = 'K'
+                rows[2 + (k in (1, 2))][e] = 'K'
+        elif st == 'startle' or (self.vy > 3 and not self.dragging):   # ¡sorpresa! ojos grandotes
+            for e in EYES:
+                rows[1][e] = rows[2][e] = rows[3][e] = 'K'
+            rows[5][8] = rows[5][9] = 'K'
         else:
-            if st == 'idle':                                    # mira hacia tu mouse
+            if st in ('idle', 'chase'):                         # mira hacia tu mouse
                 dx = cursor_x() - (self.x + self.w / 2)
                 look = -1 if dx < -40 else 1 if dx > 40 else 0
             elif st == 'look':                                  # mira a todos lados
@@ -863,7 +879,10 @@ class Claudecito:
                 look = (-1, 1)[(t // 4) % 2]
             elif st == 'cling':                                 # pegado a la pared: mira a todos lados
                 look = (self.dir, 0, -self.dir, 0)[(t // 25) % 4]
-            elif st in ('walk', 'climb') or st in PROPS_LEFT:
+            elif st == 'butterfly':                             # sigue a la mariposa con los ojos
+                cx = math.cos((t - self.t0) / 7)
+                look = 1 if cx > 0.3 else -1 if cx < -0.3 else 0
+            elif st in ('walk', 'climb', 'ball') or st in PROPS_LEFT:
                 look = self.dir
             else:
                 look = 0
@@ -900,12 +919,17 @@ class Claudecito:
         elif st in ('music', 'climb'):                          # baila / trepa con los bracitos
             a = (t // (6 if st == 'music' else 3)) % 2
             arm(L, (1, 2) if a else (4, 5)); arm(R, (4, 5) if a else (1, 2))
+        elif self.vy > 3 and not self.dragging:                 # cae agitando los bracitos
+            a = (t // 2) % 2
+            arm(L, (0, 1) if a else (1, 2)); arm(R, (1, 2) if a else (0, 1))
+        elif st == 'pet':                                       # sonrojado y feliz
+            rows[4][4] = rows[4][13] = 'p'
         elif st == 'cling':                                     # se agarra con los bracitos
             arm(L, (1, 2)); arm(R, (4, 5)) if self.dir > 0 else (arm(L, (4, 5)), arm(R, (1, 2)))
         elif st in ('watch', 'coffee') and (t // 12) % 3 == 0:  # palomita / sorbito
             arm(R, (2, 3))
 
-        if self.dragging:
+        if self.dragging or (self.vy > 3 and st != 'climb'):
             legs = LEGS['dangle']
         elif (self.moving and self.on_ground()) or st == 'music':
             legs = LEGS['stepA' if (t // (6 if st == 'music' else 3)) % 2 else 'stepB']
@@ -929,6 +953,8 @@ class Claudecito:
             bob = 4 if (t // 4) % 2 else 0                      # dice que sí
         elif st == 'music' and ground:
             bob = 4 if (t // 6) % 2 else 0                      # baila
+        elif st == 'pet' and ground:
+            bob = 3 if (t // 4) % 2 else 0                      # se mece contento
         elif ground:
             bob = 2 if (t // (30 if self.sleeping else 18)) % 2 else 0   # respira
         else:
@@ -1046,6 +1072,26 @@ class Claudecito:
                 if ny > 4:
                     c.create_text(ox + (20 if i else -3) * S, ny, text=note, fill=ORANGE, font=('Segoe UI Symbol', 11))
 
+        elif st == 'dizzy':                                     # estrellitas girando sobre su cabeza
+            for i in range(3):
+                a = t / 5 + i * 2.1
+                c.create_text(ox + (9 + 7 * math.cos(a)) * S, max(6, top - 3 + 3 * math.sin(a)), text='✦',
+                              fill='#f2c94c', font=('Segoe UI Symbol', 8))
+        elif st == 'startle':                                   # ¡!
+            c.create_text(ox + 9 * S, max(7, top - 8), text='!', fill=ORANGE, font=(SANS, 12, 'bold'))
+        elif st == 'butterfly':                                 # mariposita que vuela a su alrededor
+            a = (t - self.t0) / 7
+            bx, by = ox + (9 + 12 * math.cos(a)) * S, max(3, top - 2 * S + 2 * S * math.sin(2 * a))
+            w = 3 if (t // 2) % 2 else 1                        # aletea
+            for dx in (-w - 3, w):
+                c.create_rectangle(bx + dx, by, bx + dx + 3, by + w + 2, width=0, fill='#9fd3ff')
+            c.create_rectangle(bx - 1, by, bx + 1, by + 5, width=0, fill=INK)
+        elif st == 'ball':                                      # su pelotita, rodando delante de él
+            col = PX + (18 if self.dir > 0 else -3)
+            spin = (t // 3) % 2
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                fp(col + dx, G - 1 + dy - (1 if (t // 6) % 3 == 0 else 0), ORANGE if (dx + dy + spin) % 2 else 'white')
+
         if t < self.heart_until:                                # corazoncito que sube
             hy0 = max(0, top + 8 - (50 - (self.heart_until - t)) * 0.6)   # sube desde su cabeza
             for y, row in enumerate(HEART):
@@ -1128,9 +1174,12 @@ class Claudecito:
                     self.y = g
                     if self.vy > 8:
                         self.squash = 3
+                    if self.vy > 15 and self.state not in ('climb', 'cling'):   # caída grande: queda mareado
+                        self.start('dizzy', 70)
                     self.vy = self.vx = 0
             else:
                 self.y, self.vy = g, 0
+                self.startle_check()
                 self.think()
             sw = self.root.winfo_screenwidth()
             if not 0 <= self.x <= sw - self.w:                  # rebota en los bordes
@@ -1164,6 +1213,10 @@ class Claudecito:
             opts = {'idle': 2, 'walk': 3, 'sit': 1, 'look': 0.8, 'stretch': 0.6, 'coffee': 0.7, **GESTURES}
             if datetime.datetime.now().hour >= 22:
                 opts['yawn'] = 1.5                              # de noche bosteza más
+            mx, my = cursor_pos()
+            if abs(mx - self.x - self.w / 2) < 500 and abs(my - self.y) < 300:
+                opts['chase'] = 1.2                             # tu mouse anda cerca: va a verlo
+            opts['ball'] = 0.6
             act = self.activity or ('code' if self.pomo_end else None)
             if act:
                 opts[act] = 6
@@ -1175,18 +1228,58 @@ class Claudecito:
             st = random.choices(list(opts), list(opts.values()))[0]
             self.dir = random.choice((-1, 1))
             self.start(st, random.randint(200, 600) if st in WORK else 600 if st == 'climb'
+                       else 90 if st == 'butterfly' else random.randint(80, 160) if st in ('chase', 'ball')
                        else random.randint(40, 70) if st in GESTURES else random.randint(40, 140))
             if st == 'climb':
                 self.cl = plan
                 self.state_until = self.t + 3000
-        if self.state == 'walk':
+        if self.state in ('walk', 'ball'):
             self.walk(self.dir)
+        elif self.state == 'chase':                             # camina hasta quedar bajo tu mouse
+            dx = cursor_x() - (self.x + self.w / 2)
+            if abs(dx) > 24:
+                self.walk(1 if dx > 0 else -1)
+            elif random.random() < 0.02:                        # y salta a atraparlo
+                self.vy, self.vx = -7, 0
+        elif self.state == 'butterfly' and self.state_until - self.t == 14:
+            self.vy, self.vx = -8, 0                            # ¡intenta atrapar la mariposa!
         if self.state == 'jump':                                # salta de alegría en su sitio
             self.vy, self.vx = -8, 0
         if self.pending and self.t % 160 == 0:                  # te hace señas para que lo mires
             self.wave_until = self.t + 30
         if self.state in ('idle', 'walk') and random.random() < 0.004:   # saltito de vez en cuando
             self.hop()
+
+    def startle_check(self):
+        """Si pasas el mouse muy rápido junto a él, se asusta de un saltito."""
+        mx, my = cursor_pos()
+        speed = abs(mx - self.mouse[0]) + abs(my - self.mouse[1])
+        self.mouse = (mx, my)
+        near = abs(mx - self.x - self.w / 2) < 110 and abs(my - self.y - self.h / 2) < 90
+        if (speed > 120 and near and time.time() - self.last_startle > 20 and not self.sleeping
+                and self.state in ('idle', 'walk', 'sit', 'look', 'chase', 'ball')):
+            self.last_startle = time.time()
+            self.start('startle', 24)
+            self.vy, self.vx = -6, 0
+
+    def stroke(self, e):
+        """Pasar el mouse de un lado a otro sobre él es acariciarlo."""
+        if self.dragging or self.sleeping or self.state in WORK | {'climb', 'cling', 'pet'}:
+            return
+        d = e.x_root - getattr(self, 'stroke_x', e.x_root)
+        if not hasattr(self, 'stroke_x'):
+            self.stroke_x = e.x_root
+        if abs(d) < 4:
+            return
+        self.stroke_x, way = e.x_root, 1 if d > 0 else -1
+        now = time.time()
+        if way != getattr(self, 'stroke_way', way):            # cambió de dirección: una caricia
+            self.strokes = [x for x in self.strokes if now - x < 1.5] + [now]
+        self.stroke_way = way
+        if len(self.strokes) >= 4:
+            self.strokes = []
+            self.start('pet', 80)
+            self.heart_until = self.t + 50
 
     def climb_plan(self):
         """Adónde trepar como arañita: un costado de tu ventana o el borde de la pantalla. None si no hay dónde."""
@@ -1300,6 +1393,8 @@ class Claudecito:
             if len(self.clicks) >= 3:                           # muchos clics: se sonroja
                 self.clicks = []
                 self.start('shy', 60)
+            elif self.state not in WORK | REACT | {'climb', 'cling', 'meditate', 'think'} and not self.pop:
+                self.start(random.choice(('happy', 'nod', 'jump')), 24)   # un toquecito: te responde
                 self.say('¡Ay, me da cosquillas!', 3)
                 if self.click_job:
                     self.root.after_cancel(self.click_job); self.click_job = None
@@ -1448,7 +1543,7 @@ class Claudecito:
 
     def reveal(self, event=None):
         if not self.pending:
-            if event is not None and self.state not in WORK | {'wave', 'climb', 'cling', 'meditate', 'think'} and not self.sleeping:
+            if event is not None and self.state not in WORK | REACT | {'wave', 'climb', 'cling', 'meditate', 'think'} and not self.sleeping:
                 self.start('wave', 40)                          # pasas el mouse: te saluda con su manita
             return False
         if self.pending[1] == '♥':
