@@ -3,5 +3,5 @@
     "target": "ES2022", "module": "commonjs", "outDir": "dist", "rootDir": "src",
     "strict": true, "esModuleInterop": true, "skipLibCheck": true, "types": ["node"]
   },
-  "include": ["src/main.ts", "src/preload.ts", "src/events.ts", "src/usage.ts", "src/selftest.ts"]
+  "include": ["src/main.ts", "src/preload.ts", "src/events.ts", "src/usage.ts", "src/claude.ts", "src/selftest.ts"]
 }

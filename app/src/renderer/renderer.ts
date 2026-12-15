@@ -12,6 +12,8 @@ declare global {
       quit(): void;
       focusWindow(): void;
       usage(fresh?: boolean): Promise<Usage | null>;
+      session(): Promise<{ first: string; last: string; cwd: string } | null>;
+      chat(history: [string, string][], q: string): Promise<string | null>;
       focusClaude(): void;
     };
   }
@@ -266,6 +268,7 @@ window.addEventListener('mouseup', () => {
   clearTimeout(clickTimer);
   clickTimer = window.setTimeout(() => {
     if (clicks >= 3) { start('shy', 40); say('¡Ay, me da cosquillas!', 3); }
+    else if (clicks === 2) openChat();
     else singleClick();
     clicks = 0;
   }, 280);
@@ -289,7 +292,7 @@ let quietUntil = 0, usage: Usage | null = null, warned = '';
 const quiet = () => Date.now() < quietUntil;
 const LABELS: Record<string, string> = {
   idle: 'Mirándote', walk: 'Paseando', sit: 'Sentadito', look: 'Curioseando', wave: 'Saludándote', jump: 'Saltando de alegría',
-  spin: 'Dando vueltitas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz',
+  spin: 'Dando vueltitas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude',
 };
 
 function openPanel() {
@@ -312,6 +315,8 @@ function openMenu() {
   const status = pet.busy && pet.doing ? `Claude está ${pet.doing}` : LABELS[pet.state] || 'Paseando';
   const left = Math.ceil((quietUntil - Date.now()) / 60_000);
   const items: MenuItem[] = [
+    ['\uE81C', '¿En qué íbamos?', '', remind],
+    ['\uE8BD', 'Hablar', '', openChat],
     ['\uE9D2', 'Tu uso de Claude', usage ? `${usage.limits[0].pct}%` : '', openUsage],
     'Cuidarte',
     quiet() ? ['\uE708', 'Volver a molestar', `${left} min`, () => { quietUntil = 0; start('jump', 24); say('¡Volví! Te hago compañía otra vez.', 3); }]
@@ -368,6 +373,53 @@ async function checkUsage() {                         // cada 10 min; te avisa u
 }
 setTimeout(checkUsage, 15_000);
 setInterval(checkUsage, 10 * 60_000);
+
+// ---------- ¿en qué íbamos? y el chat ----------
+const short = (t: string, n: number) => (t.length <= n ? t : t.slice(0, n - 1) + '…');
+
+async function remind() {
+  const s = await api.session();
+  say(s ? `Estamos creando: ${short(s.first, 70)}\nLo último: ${short(s.last, 70)}` : '¡Aquí estoy! Cuando trabajes con Claude Code, te recuerdo en qué íbamos.', 6);
+}
+
+let talk: [string, string][] = [], thinking = false;
+function openChat() {
+  setKind(panelEl, 'chat');
+  panelEl.replaceChildren(header('Claudecito', 'Sabe en qué estás trabajando', () => closePanel()));
+  const log = el('div', 'log');
+  const render = () => {
+    const turns = talk.length ? talk.slice(-6) : [['yo', '¿Qué necesitas? Te recuerdo en qué íbamos, te ayudo con un error o te doy ánimos.']];
+    log.replaceChildren(...turns.map(([who, text]) =>
+      text === '…' ? el('p', 'thinking', 'Pensando…') : el(who === 'tú' ? 'div' : 'p', who === 'tú' ? 'me' : 'claude', text)));
+    log.scrollTop = log.scrollHeight;
+  };
+  const form = el('form', 'composer') as HTMLFormElement;
+  const input = document.createElement('textarea');
+  input.rows = 1; input.placeholder = T('Escríbele a Claudecito'); input.maxLength = 600;
+  const send = el('button', 'send icon', '\uE724') as HTMLButtonElement;
+  send.type = 'submit'; send.setAttribute('aria-label', T('Enviar'));
+  const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(110, input.scrollHeight)}px`; send.disabled = !input.value.trim(); };
+  input.addEventListener('input', grow);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q || thinking) return;
+    const history = talk.slice(-6);
+    talk = [...talk, ['tú', q], ['yo', '…']].slice(-12) as [string, string][];
+    input.value = ''; grow(); render();
+    thinking = true; start('think', 400);
+    const ans = await api.chat(history, q);
+    thinking = false; start('idle', 20);
+    talk[talk.length - 1] = ['yo', ans || 'Ahora no pude hablar con Claude. Revisemos mi conexión.'];
+    if (panelEl.classList.contains('chat')) render();
+    else if (ans) say(short(ans, 160), 6);
+  });
+  form.append(input, send);
+  panelEl.append(log, form);
+  render(); grow(); openPanel();
+  setTimeout(() => input.focus(), 60);
+}
 
 // ---------- bucle ----------
 pet.y = pet.py = floorY(); pet.x = pet.px = window.innerWidth * 0.7;

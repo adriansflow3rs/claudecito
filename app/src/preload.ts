@@ -7,5 +7,7 @@ contextBridge.exposeInMainWorld('claudecito', {
   quit: () => ipcRenderer.send('quit'),
   focusWindow: () => ipcRenderer.send('focus-window'),
   usage: (fresh = false) => ipcRenderer.invoke('usage', fresh),
+  session: () => ipcRenderer.invoke('session'),
+  chat: (history: unknown, q: string) => ipcRenderer.invoke('chat', history, q),
   focusClaude: () => ipcRenderer.send('focus-claude'),
 });

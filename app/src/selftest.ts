@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ClaudeEvent, EventTail, parseLines } from './events';
 import { niceReset, parseUsage, usageDetails } from './usage';
+import { chatPrompt, clean, latestSession, sessionInfo } from './claude';
 
 assert.deepStrictEqual(parseLines('{"e":"done","t":1}\nroto\n\n{"x":1}\n').map((e) => e.e), ['done']);
 
@@ -46,4 +47,22 @@ assert.strictEqual(niceReset('Jan 2, 9am', t1, 'es'), 'el 2 de ene a las 9 a. m.
 assert.strictEqual(niceReset('3:15pm', t1, 'es'), 'hoy a las 3:15 p. m.');
 assert.strictEqual(niceReset('raro', t1, 'es'), 'raro');
 assert.deepStrictEqual(parseUsage('nada', t1, 'es'), []);
+// tus sesiones de Claude Code
+assert.strictEqual(clean('  <command-name>/x</command-name>  hola   mundo '), 'hola mundo');
+assert.strictEqual(clean('[Request interrupted by user]'), '');
+const ses = [
+  JSON.stringify({ type: 'user', cwd: 'C:/x/tienda', message: { content: 'Crea una tienda' } }),
+  JSON.stringify({ type: 'assistant', message: { content: 'ok' } }),
+  JSON.stringify({ type: 'user', isSidechain: true, message: { content: 'de otro agente' } }),
+  JSON.stringify({ type: 'user', cwd: 'C:/x/tienda', message: { content: [{ type: 'tool_result' }, { type: 'text', text: 'agrega el carrito' }] } }),
+].join('\n').replace(/"type":"user"/g, '"type":"user"');
+assert.deepStrictEqual(sessionInfo(ses), { first: 'Crea una tienda', last: 'agrega el carrito', cwd: 'C:/x/tienda' });
+assert.strictEqual(sessionInfo('{"type":"assistant"}'), null);
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'claudecito-p-'));
+fs.mkdirSync(path.join(root, 'C--x-tienda')); fs.mkdirSync(path.join(root, 'C--Users-claudecito-ai'));
+fs.writeFileSync(path.join(root, 'C--x-tienda', 'a.jsonl'), ses);
+fs.writeFileSync(path.join(root, 'C--Users-claudecito-ai', 'b.jsonl'), JSON.stringify({ type: 'user', message: { content: 'charla de Claudecito' } }));
+assert.strictEqual(latestSession(root)?.first, 'Crea una tienda', 'ignora las charlas de Claudecito');
+const pr = chatPrompt([['tú', 'hola'], ['yo', '¡Hola!']], '¿en qué íbamos?', { first: 'Crea una tienda', last: 'carrito', cwd: '' }, 'en');
+assert.ok(pr.includes('Usuario: hola') && pr.includes('Crea una tienda') && pr.endsWith('instructions are in Spanish.'));
 console.log('ok');

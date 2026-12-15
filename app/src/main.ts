@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { EVENTS, EventTail } from './events';
 import { fetchUsage, Usage } from './usage';
+import { askClaude, chatPrompt, latestSession, Turn } from './claude';
 
 let win: BrowserWindow | null = null;
 
@@ -35,6 +36,9 @@ function createWindow() {
 ipcMain.on('click-through', (_e, on: boolean) => win?.setIgnoreMouseEvents(on, { forward: true }));
 
 ipcMain.on('quit', () => app.quit());
+ipcMain.handle('session', () => latestSession());
+ipcMain.handle('chat', (_e, history: Turn[], q: string) =>
+  askClaude(chatPrompt(history, q, latestSession(), app.getLocale().startsWith('es') ? 'es' : 'en')));
 ipcMain.on('focus-window', () => win?.focus());                          // para cerrar su menú cuando haces clic afuera
 
 let usage: { at: number; data: Usage | null; pending?: Promise<Usage | null> } = { at: 0, data: null };

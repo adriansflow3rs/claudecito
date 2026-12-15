@@ -19,11 +19,16 @@ const EN: Record<string, string> = {
   '7 días': '7 days', 'Ahora no pude ver tu uso. Revisa que Claude Code tenga tu sesión abierta.': "I couldn't see your usage. Check that Claude Code is signed in.",
   'Mirándote': 'Watching you', 'Paseando': 'Strolling', 'Sentadito': 'Sitting', 'Curioseando': 'Looking around',
   'Saludándote': 'Waving at you', 'Saltando de alegría': 'Jumping for joy', 'Dando vueltitas': 'Spinning', 'Asintiendo': 'Nodding',
-  'Sonrojado': 'Blushing', 'Feliz': 'Happy',
+  'Sonrojado': 'Blushing', 'Feliz': 'Happy', 'Pensando con Claude': 'Thinking with Claude',
+  '¿En qué íbamos?': 'Where were we?', 'Hablar': 'Talk', 'Sabe en qué estás trabajando': 'Knows what you are working on',
+  'Escríbele a Claudecito': 'Write to Claudecito', 'Enviar': 'Send', 'Pensando…': 'Thinking…',
+  '¿Qué necesitas? Te recuerdo en qué íbamos, te ayudo con un error o te doy ánimos.': 'What do you need? I can remind you where we were, help with an error or cheer you on.',
+  'Ahora no pude hablar con Claude. Revisemos mi conexión.': "I couldn't talk to Claude just now. Let's check my connection.",
+  '¡Aquí estoy! Cuando trabajes con Claude Code, te recuerdo en qué íbamos.': "I'm here! When you work with Claude Code, I'll remind you where we were.",
 };
 const PATTERNS: [RegExp, string][] = [
   [/^Claude está /, 'Claude is '], [/^¡Claude terminó! ✓/, 'Claude is done! ✓'], [/^Claude te necesita 👋/, 'Claude needs you 👋'],
-  [/^Quiere /, 'It wants to '], [/^Shh… no te molesto por (.+)\.$/, "Shh… I won't bother you for $1."],
+  [/^Quiere /, 'It wants to '], [/^Estamos creando: /, "We're building: "], [/^Lo último: /, 'Last thing: '], [/^Shh… no te molesto por (.+)\.$/, "Shh… I won't bother you for $1."],
   [/^1 hora$/, '1 hour'], [/^(\d) horas$/, '$1 hours'], [/^(.+): llevas (\d+)% de tu uso de Claude\.$/, "$1: you've used $2% of your Claude usage."],
   [/^Guarda lo importante y deja lo pesado para después\.$/, 'Save what matters and leave heavy work for later.'],
   [/^(\d+) pedidos · (\d+) sesiones · aproximado, solo en esta PC$/, '$1 requests · $2 sessions · approximate, this PC only'], [/\bcorrer un comando\b/, 'run a command'], [/\babrir una página\b/, 'open a page'],
