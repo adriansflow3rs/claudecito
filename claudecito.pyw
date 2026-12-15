@@ -320,6 +320,8 @@ LABELS = {'code': 'Programando contigo', 'chat': 'Chateando', 'music': 'Bailando
 GESTURES = {'wave': 0.5, 'clap': 0.3, 'jump': 0.3, 'yawn': 0.25, 'shy': 0.2, 'spin': 0.3, 'nod': 0.3, 'butterfly': 0.4}
 REACT = {'dizzy', 'pet', 'startle'}
 # Ajustes: (clave, nombre, opciones en orden; la primera es la de siempre)
+QUIET_TIMES = (('15 min', 15), ('30 min', 30), ('1 hora', 60), ('2 horas', 120))
+
 PREFS = [('move', 'Cuánto se mueve', ('Normal', 'Poco', 'Mucho')),
             ('climb', 'Trepar ventanas', ('Sí', 'No')),
             ('chase', 'Jugar con tu mouse', ('Sí', 'No')),
@@ -866,7 +868,8 @@ EN = {
     # menú y ventanas
     '¿En qué íbamos?': 'Where were we?', 'Hablar': 'Talk', 'Tus tareas': 'Your tasks', 'Plan de hoy': "Today's plan",
     'Tu uso de Claude': 'Your Claude usage', 'Cuidarte': 'Taking care of you', 'Relajarme un rato': 'Relax for a bit',
-    'Enfoque de 25 min': '25-min focus', 'Parar el enfoque': 'Stop focus', 'No molestar 1 hora': 'Do not disturb for 1 hour',
+    'Enfoque de 25 min': '25-min focus', 'Parar el enfoque': 'Stop focus', 'No molestar': 'Do not disturb', '¿Cuánto tiempo te dejo tranquilo?': 'How long should I leave you alone?',
+    'Los permisos de Claude sí te los muestro.': "I'll still show you Claude's permission requests.",
     'Volver a molestar': 'Back to normal', 'Lo que sé de ti': 'What I know about you',
     'Abrir la carpeta del proyecto': 'Open the project folder', 'Tema': 'Theme', 'Ajustes': 'Settings',
     'Iniciar con Windows': 'Start with Windows', 'Cerrar Claudecito': 'Close Claudecito', 'Cerrar': 'Close', 'Listo': 'Done',
@@ -983,6 +986,7 @@ EN_PATTERNS = [(re.compile(a), b) for a, b in [
     (r'\beditar\b', 'edit'), (r'\bescribir\b', 'write'), (r'\bleer\b', 'read'), (r'\busar una herramienta\b', 'use a tool'),
     (r'\bhaciéndote una pregunta\b', 'asking you a question'), (r'\bhacerte una pregunta\b', 'ask you a question'),
     (r'\bmostrándote su plan\b', 'showing you its plan'), (r'\bmostrarte su plan\b', 'show you its plan'),
+    (r'^Shh… no te molesto por (.+)\.$', r"Shh… I won't bother you for \1."), (r'\b(\d) horas?\b', lambda m: m[1] + (' hour' if m[1] == '1' else ' hours')),
     (r'\btrabajando\b', 'working'), (r'\bprogramando\b', 'coding'), (r'\bescuchando música\b', 'listening to music'),
     (r'\bviendo videos\b', 'watching videos'), (r'\bdiseñando\b', 'designing'), (r'\btrabajando con datos\b', 'working with data'),
     (r'\bescribiendo\b', 'writing'), (r'\bchateando\b', 'chatting'),
@@ -1822,7 +1826,7 @@ class Claudecito:
                  ('\uE916', 'Parar el enfoque' if left else 'Enfoque de 25 min', f'{left} min' if left else '', self.toggle_pomodoro),
                  None,
                  ('\uE708' if self.quiet_until > time.time() else '\uE7ED',
-                  'Volver a molestar' if self.quiet_until > time.time() else 'No molestar 1 hora',
+                  'Volver a molestar' if self.quiet_until > time.time() else 'No molestar',
                   f'{int((self.quiet_until - time.time()) // 60) + 1} min' if self.quiet_until > time.time() else '', self.toggle_quiet),
                  None,
                  ('\uE77B', 'Lo que sé de ti', '', self.about_you_window),
@@ -1936,9 +1940,13 @@ class Claudecito:
             self.quiet_until = 0
             self.say('¡Volví! Te hago compañía otra vez.', 3)
         else:
-            self.say('Shh… no te molesto por 1 hora.', 3)
-            self.quiet_until = time.time() + 60 * 60
-            self.start('sit', 999999)
+            self.choice('No molestar', '¿Cuánto tiempo te dejo tranquilo?', 'Los permisos de Claude sí te los muestro.',
+                        [(name, lambda m=m, name=name: self.quiet_for(m, name)) for name, m in QUIET_TIMES])
+
+    def quiet_for(self, mins, name):
+        self.say(f'Shh… no te molesto por {name}.', 3)          # say antes: en silencio ya no hablaría
+        self.quiet_until = time.time() + mins * 60
+        self.start('sit', 999999)
 
     def settings_window(self):
         self.close_pop()
