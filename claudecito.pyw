@@ -307,7 +307,7 @@ LABELS = {'code': 'Programando contigo', 'chat': 'Chateando', 'music': 'Bailando
           'design': 'Pintando', 'data': 'Analizando datos', 'write': 'Escribiendo', 'read': 'Leyendo contigo',
           'idle': 'Mirándote', 'walk': 'Paseando', 'sit': 'Sentadito', 'look': 'Curioseando', 'stretch': 'Estirándose',
           'coffee': 'Tomando cafecito', 'happy': 'Feliz', 'think': 'Pensando con Claude',
-          'climb': 'Escalando una ventana', 'meditate': 'Meditando contigo',
+          'climb': 'Trepando como arañita', 'cling': 'Colgado de una ventana', 'meditate': 'Meditando contigo',
           'wave': 'Saludándote', 'clap': 'Aplaudiendo', 'jump': 'Saltando de alegría', 'yawn': 'Bostezando',
           'shy': 'Sonrojado', 'spin': 'Dando vueltitas', 'nod': 'Asintiendo'}
 GESTURES = {'wave': 0.5, 'clap': 0.3, 'jump': 0.3, 'yawn': 0.25, 'shy': 0.2, 'spin': 0.3, 'nod': 0.3}
@@ -804,7 +804,7 @@ class Claudecito:
         self.inbox, self.ai_busy = queue.Queue(), False   # respuestas de la IA (llegan desde otro hilo)
         self.last_motivation = time.time()
         self.active_since = self.last_relax = time.time()   # para notar cuando llevas mucho sin parar
-        self.switches, self.relax_until, self.climb_side = [], 0, 0
+        self.switches, self.relax_until, self.cl = [], 0, None
         self.pending = None                # algo que decirte cuando lo mires
         self.heart_until, self.clicks = 0, []
         self.playing, self.last_music_check = None, 0       # canción que suena ahora
@@ -861,6 +861,8 @@ class Claudecito:
                 look = (-1, 0, 1, 0)[(t // 15) % 4]
             elif st == 'spin':                                  # gira mirando a un lado y otro
                 look = (-1, 1)[(t // 4) % 2]
+            elif st == 'cling':                                 # pegado a la pared: mira a todos lados
+                look = (self.dir, 0, -self.dir, 0)[(t // 25) % 4]
             elif st in ('walk', 'climb') or st in PROPS_LEFT:
                 look = self.dir
             else:
@@ -898,6 +900,8 @@ class Claudecito:
         elif st in ('music', 'climb'):                          # baila / trepa con los bracitos
             a = (t // (6 if st == 'music' else 3)) % 2
             arm(L, (1, 2) if a else (4, 5)); arm(R, (4, 5) if a else (1, 2))
+        elif st == 'cling':                                     # se agarra con los bracitos
+            arm(L, (1, 2)); arm(R, (4, 5)) if self.dir > 0 else (arm(L, (4, 5)), arm(R, (1, 2)))
         elif st in ('watch', 'coffee') and (t // 12) % 3 == 0:  # palomita / sorbito
             arm(R, (2, 3))
 
@@ -942,7 +946,7 @@ class Claudecito:
         G = ROWS - 2                                            # fila del piso (la última es la sombra)
         if ground or st in PROPS_LEFT:                          # sombrita en el piso
             sy = (ROWS - 1) * S
-            if ground and st != 'climb':
+            if ground and st not in ('climb', 'cling'):
                 c.create_oval(ox + 2 * S, sy - S // 2, ox + 16 * S, sy + S, width=0, fill='black', stipple='gray25')
             if st in PROPS_LEFT:
                 c.create_oval(0, sy - S // 2, 14 * S, sy + S, width=0, fill='black', stipple='gray25')
@@ -1111,7 +1115,7 @@ class Claudecito:
     def tick(self):
         self.t += 1
         self.moving = False
-        if not self.dragging and self.state == 'climb':
+        if not self.dragging and self.state in ('climb', 'cling'):
             self.climb_step()
             self.place()
         elif not self.dragging:
@@ -1165,14 +1169,16 @@ class Claudecito:
                 opts[act] = 6
             elif self.playing:
                 opts['music'] = 3                               # suena tu música: le dan ganas de bailar
-            if self.climb_side_for(self.perch):                 # hay una ventana a la que trepar
-                opts['climb'] = 1.2
+            plan = self.climb_plan()
+            if plan:                                            # hay una pared a la que trepar
+                opts['climb'] = 2.5
             st = random.choices(list(opts), list(opts.values()))[0]
             self.dir = random.choice((-1, 1))
             self.start(st, random.randint(200, 600) if st in WORK else 600 if st == 'climb'
                        else random.randint(40, 70) if st in GESTURES else random.randint(40, 140))
             if st == 'climb':
-                self.climb_side = self.climb_side_for(self.perch)
+                self.cl = plan
+                self.state_until = self.t + 3000
         if self.state == 'walk':
             self.walk(self.dir)
         if self.state == 'jump':                                # salta de alegría en su sitio
@@ -1182,38 +1188,81 @@ class Claudecito:
         if self.state in ('idle', 'walk') and random.random() < 0.004:   # saltito de vez en cuando
             self.hop()
 
-    def climb_side_for(self, p):
-        """Por qué lado de la ventana p puede trepar (-1 izquierdo, 1 derecho) o 0 si no se puede."""
-        if not p or p.top < 120 or abs(self.y - self.floor()) > 2:
-            return 0
-        sw, cx = self.root.winfo_screenwidth(), self.x + self.w / 2
-        sides = sorted((-1, 1), key=lambda sd: abs(cx - (p.left if sd < 0 else p.right)))
-        for sd in sides:                                        # el lado más cercano que quepa en pantalla
-            tx = (p.left if sd < 0 else p.right) + sd * 8 * S - self.w / 2
-            if 0 <= tx <= sw - self.w:
-                return sd
-        return 0
+    def climb_plan(self):
+        """Adónde trepar como arañita: un costado de tu ventana o el borde de la pantalla. None si no hay dónde."""
+        sw, wa, cx = self.root.winfo_screenwidth(), work_area(), self.x + self.w / 2
+        p, floor = self.perch, self.floor()
+        on_floor = abs(self.y - floor) <= 2
+        on_top = p and abs(self.y - (p.top - self.h + S)) <= 2 and p.left < cx < p.right
+        walls = []                                              # (x donde se pega, hacia dónde mira, cima, es ventana)
+        if p and p.top >= 120 and (on_floor or on_top):
+            for sd in (-1, 1):                                  # por fuera de la ventana, mirando a la pared
+                tx = (p.left if sd < 0 else p.right) + sd * 8 * S - self.w / 2
+                if 0 <= tx <= sw - self.w:
+                    walls.append((tx, -sd, p.top - self.h + S, True))
+        if on_floor:                                            # los bordes de la pantalla
+            walls += [(-3 * S, -1, wa.top + self.h, False), (sw - self.w + 3 * S, 1, wa.top + self.h, False)]
+        if not walls:
+            return None
+        tx, face, top, win = random.choices(walls, [1 / (60 + abs(cx - w[0])) for w in walls])[0]   # mejor lo cercano
+        hi, lo = top + self.h * 0.6, floor - self.h * 0.6
+        if on_top:                                              # está encima: baja por el costado
+            return dict(x=tx, face=face, top=top, win=win, goal=random.uniform(hi, lo), rect=p)
+        goal = top if win and random.random() < 0.3 else random.uniform(hi, lo) if lo > hi else top
+        return dict(x=tx, face=face, top=top, win=win, goal=goal, rect=p if win else None)
 
     def climb_step(self):
-        """Camina hasta el borde de la ventana y trepa por su lado hasta arriba."""
+        """Camina hasta la pared, trepa como arañita, se queda pegado un rato y decide: más arriba, abajo o salta."""
+        c = self.cl
         fg = foreground_rect()
         if fg != 'mine':
             self.perch = fg
-        p, side = self.perch, self.climb_side
-        if not p or not side or self.t >= self.state_until:   # la ventana se fue: se suelta y cae
+        p = self.perch
+        moved = c and c['rect'] and (not p or abs(p.left - c['rect'].left) + abs(p.top - c['rect'].top)
+                                       + abs(p.right - c['rect'].right) > 6)
+        if not c or moved or self.t >= self.state_until + 3000:  # la ventana se movió o se fue: se suelta y cae
+            self.cl = None
             self.start('idle', 30)
             self.vy = 0.1
             return
-        tx = (p.left if side < 0 else p.right) + side * 8 * S - self.w / 2   # pegado a la pared, por fuera
-        if abs(self.x - tx) > 3 and self.y >= self.floor() - 2:
-            self.walk(1 if tx > self.x else -1)
+        floor = self.floor()
+        if abs(self.x - c['x']) > 3 and self.state == 'climb' and (abs(self.y - floor) <= 2 or abs(self.y - c['top']) <= 2):
+            self.walk(1 if c['x'] > self.x else -1)            # todavía va caminando hacia la pared
             return
-        self.x, self.dir, self.moving = tx, -side, True
-        self.y -= 2
-        if self.y + self.h - S <= p.top:                        # llegó arriba: se sube encima
-            self.y = p.top - self.h + S
-            self.x -= side * 14 * S
+        self.x, self.dir = c['x'], c['face']
+        if self.state == 'cling':                               # pegadito a la pared, mirando alrededor
+            if self.t < self.state_until:
+                return
+            r, hi, lo = random.random(), c['top'] + self.h * 0.6, floor - self.h * 0.6
+            if r < 0.3 and self.y - hi > 20:                    # sube un poco más
+                c['goal'] = random.uniform(hi, self.y - 10)
+            elif r < 0.5 and c['win']:                          # hasta arriba de la ventana
+                c['goal'] = c['top']
+            elif r < 0.7 and lo - self.y > 20:                  # baja un poco
+                c['goal'] = random.uniform(self.y + 10, lo)
+            elif r < 0.85:                                      # baja hasta el piso
+                c['goal'] = floor
+            else:                                               # se suelta de un saltito
+                self.cl = None
+                self.start('happy', 20)
+                self.vx, self.vy = -c['face'] * random.uniform(1.5, 3), -4
+                return
+            self.start('climb', 3000)
+            return
+        self.moving = True
+        step = 2 if c['goal'] < self.y else 3                  # baja más rápido que sube
+        self.y += max(-step, min(step, c['goal'] - self.y))
+        if abs(self.y - c['goal']) > 0.5:
+            return
+        if c['goal'] == c['top'] and c['win']:                  # llegó arriba: se sube encima
+            self.x -= -c['face'] * 14 * S
+            self.cl = None
             self.start('happy', 25)
+        elif c['goal'] >= floor - 1:                            # llegó al piso
+            self.cl = None
+            self.start('idle', 30)
+        else:
+            self.start('cling', random.randint(80, 320))
 
     def hop(self, power=9):
         self.vy, self.vx = -power, random.choice((-1, 1)) * random.uniform(0.5, 2.5)
@@ -1241,6 +1290,7 @@ class Claudecito:
     def release(self, _):
         if self.dragging:                                       # lo sueltas: cae (o sale lanzado)
             self.dragging = False
+            self.cl = None
             self.start('idle', 40)
             self.vy = -0.1
             self.vx = max(-15, min(15, self.vx))
@@ -1398,7 +1448,7 @@ class Claudecito:
 
     def reveal(self, event=None):
         if not self.pending:
-            if event is not None and self.state not in WORK | {'wave', 'climb', 'meditate', 'think'} and not self.sleeping:
+            if event is not None and self.state not in WORK | {'wave', 'climb', 'cling', 'meditate', 'think'} and not self.sleeping:
                 self.start('wave', 40)                          # pasas el mouse: te saluda con su manita
             return False
         if self.pending[1] == '♥':
@@ -1494,7 +1544,7 @@ class Claudecito:
         act = 'code' if self.claude_busy and not is_song else 'music' if is_song else next((name for name, keys in ACTIVITIES if any(k in title for k in keys)), None)
         if act != self.activity:                                # cambiaste de programa: él reacciona ya
             self.activity = act
-            if act and self.state not in ('happy', 'think', 'climb', 'meditate'):
+            if act and self.state not in ('happy', 'think', 'climb', 'cling', 'meditate'):
                 self.state_until = self.t
 
         if self.pomo_end and now >= self.pomo_end:
