@@ -435,6 +435,9 @@ QUESTIONS = [  # (clave, pregunta, ayudita)
     ('name', '¿Cómo te gusta que te llame?', 'Tu nombre o apodo'),
     ('coffee', '¿Cómo te gusta el cafecito?', 'Por ejemplo: con leche y poquita azúcar'),
     ('music', '¿Qué música te gusta para trabajar?', 'Un género, un artista o una playlist'),
+    ('series', '¿Qué serie te tiene enganchado ahora?', 'Una o varias, como quieras'),
+    ('creators', '¿Qué streamers o youtubers sigues?', 'Sus nombres, para saber qué te gusta ver'),
+    ('movies', '¿Cuáles son tus películas favoritas?', 'Así te recomiendo cosas que te van a gustar'),
     ('relax_music', '¿Y qué música te relaja?', 'La pondré cuando necesitemos un respiro'),
     ('snack', '¿Cuál es tu snack favorito?', ''),
     ('break', '¿Qué te gusta hacer en tus descansos?', ''),
@@ -443,11 +446,27 @@ QUESTIONS = [  # (clave, pregunta, ayudita)
     ('dream', '¿Qué sueño quieres cumplir con lo que creas?', ''),
 ]
 ABOUT = {'name': 'Te llamas', 'coffee': 'Tu cafecito', 'music': 'Música para trabajar', 'relax_music': 'Música que te relaja',
+         'series': 'Tus series', 'creators': 'Streamers y youtubers', 'movies': 'Tus películas',
          'snack': 'Tu snack', 'break': 'En tus descansos', 'best_time': 'Rindes más', 'motivation': 'Te anima',
          'dream': 'Tu sueño'}
 REACTIONS = {'name': '¡Encantado, {a}!', 'coffee': '¡Anotado! Café {a}, como te gusta.',
              'music': '¡Buena elección! La tendré en cuenta.', 'relax_music': '¡Perfecto! La pondré cuando descansemos.',
-             'snack': '¡Mmm, {a}! Qué rico.', 'dream': 'Lo vamos a lograr juntos.'}
+             'snack': '¡Mmm, {a}! Qué rico.', 'dream': 'Lo vamos a lograr juntos.',
+             'series': '¡Buenísima! Te aviso cuando toque un capítulo.', 'creators': '¡Anotado! Ya sé a quién ver contigo.',
+             'movies': '¡Qué buen gusto! Te recomendaré cosas parecidas.'}
+SEEN = {'creators': 'Lo que más ves en directo', 'series': 'Lo que más ves'}   # aprendido de lo que ves, sin preguntarte
+
+def watching_from_title(title):
+    """('creators', 'Ibai') si estás viendo un directo en Twitch; ('series', 'One Piece') en plataformas de series.
+    shortcut: depende de cómo cada página titula su pestaña; Netflix no dice qué ves, así que no cuenta."""
+    t = re.sub(r'^\(\d+\)\s*', '', title).strip()
+    for pat, kind in ((r'^(.+?) - Twitch$', 'creators'), (r'^(?:Watch )?(.+?) - (?:Watch on )?Crunchyroll$', 'series'),
+                      (r'^(?:Watch |Ver )?(.+?) \| Disney\+$', 'series'), (r'^Prime Video: (.+)$', 'series'),
+                      (r'^(.+?) \| Max$', 'series')):
+        m = re.match(pat, t, re.I)
+        if m and m[1].strip().lower() not in ('twitch', 'home', 'inicio', 'browse', 'explorar', 'following', 'siguiendo'):
+            return kind, re.sub(r'\s*\(.*?\)$', '', m[1]).strip()
+    return None
 ASK_EVERY = 90 * 60        # una pregunta cada hora y media como mucho…
 ASKS_PER_DAY = 3           # …y no más de 3 al día
 COFFEE_EVERY = 150 * 60    # te ofrece cafecito cada 2 horas y media de trabajo
@@ -1405,9 +1424,10 @@ class Claudecito:
     def watch(self):
         now = time.time()
         try:
-            idle, title = idle_seconds(), active_title().lower()
+            idle, title_raw = idle_seconds(), active_title()
         except OSError:
-            idle, title = 0, ''
+            idle, title_raw = 0, ''
+        title = title_raw.lower()
         if foreground_rect() == 'mine':                         # sus propias ventanas no cuentan
             title = self.last_title
         if title != self.last_title:
@@ -1429,6 +1449,15 @@ class Claudecito:
                 if track not in music[-1:]:
                     self.data['music'] = (music + [track])[-60:]; save(self.data)
             self.playing = track
+            seen = watching_from_title(title_raw)
+            if seen:
+                lst = self.data.setdefault('seen', {}).setdefault(seen[0], [])
+                if seen[1] not in lst[-1:]:
+                    lst.append(seen[1]); del lst[:-60]; save(self.data)
+        if (not self.sleeping and not self.pop and not self.pending and datetime.datetime.now().hour >= 19
+                and self.data.get('evening') != today() and now - self.active_since > 2 * 60 * 60):
+            self.data['evening'] = today(); save(self.data)
+            self.hint(self.evening_plan, '♥')                    # terminaste un buen día: te propone un plan
         free = not self.sleeping and not relaxing and not self.pop and not self.pending
         if free and now - self.last_relax > RELAX_EVERY and self.stress_reason():
             self.last_relax = now
@@ -1774,7 +1803,7 @@ class Claudecito:
             bits.append(f'Lleva {worked} minutos trabajando sin pausa: si lo ves bien, sugiérele un respiro.')
         facts = '; '.join(f'{ABOUT[k].lower()}: {v}' for k, v in self.profile().items() if k in ABOUT)
         if facts:
-            bits.append(f'Lo que sabes de él: {facts}.')
+            bits.append(f'Lo que sabes de esta persona: {facts}.')
         if self.playing:
             bits.append(f'Está escuchando: {self.playing}.')
         return ' '.join(bits) + '\n\n'
@@ -1907,6 +1936,11 @@ class Claudecito:
         artists = top_artists(self.data.get('music', []))
         if artists:
             facts.append(('Lo que más escuchas', ', '.join(artists)))
+        seen = self.data.get('seen', {})
+        for k, label in SEEN.items():
+            top = sorted(set(seen.get(k, [])), key=lambda x: -seen[k].count(x))[:3]
+            if top:
+                facts.append((label, ', '.join(top)))
         tk.Frame(win, bg=SURFACE, height=6).pack()
         if not facts:
             tk.Label(win, text='Todavía nada. ¡Cuéntame de ti!', bg=CREAM, fg=SOFT, font=(SANS, 10)).pack(anchor='w', padx=18)
@@ -1923,7 +1957,7 @@ class Claudecito:
             self.ask_about_you(q) if q else self.say('¡Ya me contaste todo!', 3)
 
         def forget_all():
-            self.data['profile'], self.data['music'] = {}, []
+            self.data['profile'], self.data['music'], self.data['seen'] = {}, [], {}
             save(self.data); self.close_pop()
             self.say('Listo, lo olvidé todo. Empezamos de cero.', 4)
         pill(row, 'Pregúntame algo', ask_now, 'primary').pack(side='right')
@@ -1933,15 +1967,58 @@ class Claudecito:
         self.place_popup(win)
         win.focus_force()
 
+    def tastes(self):
+        """Todo lo que sabe de tus gustos, en una línea para Claude."""
+        p, seen = self.profile(), self.data.get('seen', {})
+        bits = [f'{ABOUT[k].lower()}: {p[k]}' for k in ('music', 'relax_music', 'series', 'movies', 'creators', 'snack', 'break')
+                if p.get(k)]
+        artists = top_artists(self.data.get('music', []))
+        if artists:
+            bits.append('lo que más escucha: ' + ', '.join(artists))
+        for k, label in SEEN.items():
+            top = sorted(set(seen.get(k, [])), key=lambda x: -seen[k].count(x))[:3]
+            if top:
+                bits.append(f'{label.lower()}: ' + ', '.join(top))
+        return '; '.join(bits)
+
+    def suggest_fun(self, evening=False):
+        """Claude te propone algo bueno para tu pausa (o tu noche) según tus gustos."""
+        likes = self.tastes()
+        if not likes:
+            return self.ask_about_you(next((q for q in QUESTIONS if q[0] in ('series', 'creators', 'movies')
+                                            and q[0] not in self.profile()), None))
+        when = 'para su noche, después de trabajar' if evening else 'para una pausa de 15 minutos en su trabajo'
+        prompt = (self.context() + f'Sus gustos: {likes}.\nPropón UNA actividad concreta y buena {when}, basada en sus gustos: '
+                  'un capítulo, un directo, una película parecida a las que le gustan, música, un snack o salir a caminar. '
+                  'Si recomiendas algo nuevo, que sea real y conocido, y di en pocas palabras por qué le gustaría. '
+                  'Máximo 160 caracteres, cálido, en español, sin comillas.')
+
+        def done(ans):
+            fallback = random.choice([x for x in (
+                f'¿Un capítulo de {self.profile().get("series")}?' if self.profile().get('series') else '',
+                f'¿Vemos qué hace {self.profile().get("creators")}?' if self.profile().get('creators') else '',
+                f'¿Y si pones {self.music_taste()} y caminas un ratito?' if self.music_taste() else '') if x] or ['¿Una caminata corta?'])
+            self.relax_until = time.time() + 15 * 60
+            self.active_since = time.time()                     # una pausa cuenta como descanso
+            self.start('happy', 40); self.heart_until = self.t + 50
+            self.say(short(ans.strip(), 200) if ans else fallback, 9, title='Una idea para ti')
+        self.ai(prompt, done)
+
+    def evening_plan(self):
+        self.choice('Buen trabajo hoy', '¿Te propongo un plan para la noche con lo que te gusta?',
+                    'Una peli, un capítulo, un directo o algo distinto.', [('Sí, propónme algo', lambda: self.suggest_fun(True))])
+
     def offer_relax(self):
         self.last_relax = time.time()
         self.start('happy', 30)
         self.choice('Un respiro',
-                    random.choice([f'¿Qué tal si ponemos un poquito de {self.music_taste() or "música"} y nos relajamos juntos?',
+                    'Hagamos una pausa. ¿Te propongo algo de lo que te gusta, ponemos música o meditamos 5 minutos?'
+                    if self.tastes() else random.choice([f'¿Qué tal si ponemos un poquito de {self.music_taste() or "música"} y nos relajamos juntos?',
                                    '¿Y si meditamos 5 minutos? Nos ayudará a pensar mucho mejor a los dos.',
                                    'Hagamos una pausa juntos. ¿Música o meditamos 5 minutos?']),
                     self.stress_reason(),
-                    [('Poner ' + (short(self.music_taste(), 18) or 'música'), self.relax_music), ('Meditar 5 min', self.meditate)])
+                    [('Algo que me guste', self.suggest_fun), ('Poner ' + (short(self.music_taste(), 16) or 'música'), self.relax_music),
+                     ('Meditar', self.meditate)])
 
     def relax_music(self):
         self.relax_until = time.time() + 15 * 60                # 15 min sin regaños ni recordatorios
@@ -2205,6 +2282,10 @@ def _selftest():
     ev = hook_event({'hook_event_name': 'PermissionRequest', 'tool_name': 'Bash', 'tool_input': {'command': 'npm install'}})
     assert ev['e'] == 'perm' and ev['detail'] == 'npm install' and ev['what'] == 'usando la terminal', ev
     assert tool_words('Bash', {'command': 'npx vitest'})[0] == 'corriendo los tests'
+    assert watching_from_title('(3) Ibai - Twitch') == ('creators', 'Ibai')
+    assert watching_from_title('Twitch - Twitch') is None and watching_from_title('Netflix') is None
+    assert watching_from_title('Watch One Piece - Crunchyroll') == ('series', 'One Piece')
+    assert watching_from_title('Ver Andor | Disney+') == ('series', 'Andor')
     assert tool_words('mcp__1a59c906-04da-521d-bda7__read', {})[0] == 'usando una conexión'
     assert tool_words('mcp__github__create_pr', {})[0] == 'usando github'
     utc = datetime.timezone.utc

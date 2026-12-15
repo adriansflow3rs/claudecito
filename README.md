@@ -53,7 +53,23 @@ It is built entirely on Claude Code hooks and the `claude` CLI. Nothing in Claud
   </tr>
 </table>
 
-It also walks around your desktop and climbs your windows, follows the Windows light or dark theme, suggests breaks after long stretches, and learns small things like the music you work to.
+## It gets to know you
+
+Claudecito is not a generic assistant. Little by little, it learns what you like, and uses it to take care of you:
+
+- **Your music.** It notices what you play on Spotify or YouTube Music and asks what helps you focus and what relaxes you.
+- **Your series and movies.** It asks what you are watching and which movies you love, and notices the shows you open on Crunchyroll, Disney+, Prime Video or Max.
+- **Your streamers and YouTubers.** It asks who you follow and notices the Twitch streams you watch.
+- **Your little things.** How you take your coffee, your favorite snack, what you like to do on breaks, when you work best.
+
+Then it **suggests good things to do**, at the right moment:
+
+- After a long stretch without a pause, it offers a break made for you: an episode of your series, a stream, your music, a short walk, or 5 minutes of guided breathing.
+- At the end of a long day, it proposes a plan for the evening, like a movie similar to the ones you love, with a few words on why you would enjoy it.
+
+It asks at most a few questions a day, you can skip any of them, and "Lo que sé de ti" shows everything it knows, with a button to forget it all. It all stays on your computer.
+
+It also walks around your desktop, climbs your windows, and follows the Windows light or dark theme.
 
 ## Try it
 
@@ -93,7 +109,7 @@ Everything stays on your computer. What Claudecito learns about you is saved in 
 
 - **Fewer windows to watch.** Long tasks can run while you do something else, and permission prompts don't sit unanswered.
 - **Usage without commands.** Plan limits are visible before they become a surprise.
-- **A friendly presence.** The Claude Code character keeps people company through the day, without noisy notifications.
+- **A companion that knows you.** The Claude Code character keeps people company through the day, learns their tastes, and suggests breaks they actually want, without noisy notifications.
 - **Easy to integrate.** Everything it needs already exists: hooks and the CLI.
 
 ## Project layout
