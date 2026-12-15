@@ -165,3 +165,10 @@ button.send:disabled { opacity: .4; cursor: default; }
 .task.done .text { color: var(--soft); text-decoration: line-through; transition: color .2s; }
 .panel.choice .composer { margin-top: 12px; }
 .panel.choice .foot { margin-top: 6px; }
+
+/* Lo que sé de ti */
+.panel.about { width: 340px; }
+.facts { display: grid; gap: 6px; margin: 10px 0 14px; }
+.fact { display: grid; grid-template-columns: 130px 1fr; gap: 8px; font-size: 13px; line-height: 1.35; }
+.fact .label { color: var(--soft); }
+.fact .value { overflow-wrap: anywhere; }

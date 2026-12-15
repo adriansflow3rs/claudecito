@@ -68,10 +68,20 @@ const PERSONA = 'Eres Claudecito, la mascota de escritorio de Claude Code: un bi
   'acompaña al usuario mientras trabaja. Hablas en español, con calidez, energía y frases cortas. ' +
   'Nunca uses markdown, comillas ni emojis.\n\n';
 
-export function context(s: Session | null, now = new Date()): string {
+export function context(s: Session | null, about = '', now = new Date()): string {
   const bits = [`Son las ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}.`];
   if (s) bits.push(`En Claude Code está creando: ${short(s.first, 200)}. Lo último que pidió: ${short(s.last, 200)}.`);
+  if (about) bits.push(about);
   return bits.join(' ') + '\n\n';
+}
+
+const EN = (lang: Lang) => (lang === 'en' ? '\n\nAnswer in English, even though these instructions are in Spanish.' : '');
+
+/** Una idea para tu pausa según tus gustos. */
+export function funPrompt(s: Session | null, lang: Lang, about: string): string {
+  return PERSONA + context(s, about) + 'Propón UNA actividad concreta y buena para una pausa de 15 minutos en su trabajo, ' +
+    'basada en sus gustos: un capítulo, un directo, música, un snack o salir a caminar. ' +
+    'Si recomiendas algo nuevo, que sea real y conocido. Máximo 160 caracteres, cálido, sin comillas.' + EN(lang);
 }
 
 export type Turn = [who: 'tú' | 'yo', text: string];
@@ -83,9 +93,9 @@ export function planPrompt(plan: string, s: Session | null, lang: Lang): string 
     (lang === 'en' ? '\n\nWrite the message and tasks in English.' : '');
 }
 
-export function chatPrompt(history: Turn[], q: string, s: Session | null, lang: Lang): string {
+export function chatPrompt(history: Turn[], q: string, s: Session | null, lang: Lang, about = ''): string {
   const talk = history.slice(-6).map(([w, t]) => `${w === 'tú' ? 'Usuario' : 'Tú'}: ${t}\n`).join('');
-  return PERSONA + context(s) + (talk ? `Conversación hasta ahora:\n${talk}\n` : '') +
+  return PERSONA + context(s, about) + (talk ? `Conversación hasta ahora:\n${talk}\n` : '') +
     `El usuario te escribe: ${q}\nResponde en 1 a 3 frases cortas (máximo 280 caracteres). ` +
     'Si pide ayuda técnica, da el paso concreto. Si no sabes algo de su proyecto, dilo sin inventar.' +
     (lang === 'en' ? '\n\nAnswer in English, even though these instructions are in Spanish.' : '');

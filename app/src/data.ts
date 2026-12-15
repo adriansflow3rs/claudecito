@@ -25,6 +25,26 @@ export function update(change: (d: Data) => void, file = DATA): Data {
   return d;
 }
 
+/** Lo que sabe de ti, con la etiqueta que se muestra y que se le pasa a Claude. */
+export const ABOUT: Record<string, string> = {
+  name: 'Te llamas', coffee: 'Tu cafecito', music: 'Música para trabajar', relax_music: 'Música que te relaja',
+  series: 'Tus series', creators: 'Streamers y youtubers', movies: 'Tus películas', snack: 'Tu snack',
+  break: 'En tus descansos', best_time: 'Rindes más', motivation: 'Te anima', dream: 'Tu sueño',
+};
+export const facts = (d: Data): [string, string][] =>
+  Object.entries(d.profile || {}).filter(([k, v]) => ABOUT[k] && v).map(([k, v]) => [ABOUT[k], v]);
+export const musicTaste = (d: Data) => d.profile?.relax_music || d.profile?.music || '';
+
+/** Lo que Claude debe saber de tu día y de ti, en una línea. */
+export function aboutLine(d: Data, day: string): string {
+  const bits: string[] = [];
+  if (d.day?.date === day && d.day.plan) bits.push(`Su plan de hoy: ${d.day.plan}.`);
+  if (d.tasks.length) bits.push(`Tareas pendientes: ${d.tasks.slice(0, 5).join('; ')}.`);
+  const f = facts(d).map(([k, v]) => `${k.toLowerCase()}: ${v}`).join('; ');
+  if (f) bits.push(`Lo que sabes de esta persona: ${f}.`);
+  return bits.join(' ');
+}
+
 export const today = (now = new Date()) =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 

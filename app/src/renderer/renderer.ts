@@ -14,7 +14,11 @@ declare global {
       usage(fresh?: boolean): Promise<Usage | null>;
       session(): Promise<{ first: string; last: string; cwd: string } | null>;
       chat(history: [string, string][], q: string): Promise<string | null>;
-      data(): Promise<{ tasks: string[]; day?: { date: string; plan: string }; name: string }>;
+      data(): Promise<{ tasks: string[]; day?: { date: string; plan: string }; name: string; facts: [string, string][]; known: string[]; music: string }>;
+      learn(key: string, value: string): Promise<boolean>;
+      forget(): Promise<boolean>;
+      fun(): Promise<string | null>;
+      music(taste: string): void;
       addTask(t: string): Promise<string[]>;
       doneTask(t: string): Promise<string[]>;
       plan(p: string): Promise<{ message: string; tasks: string[] } | null>;
@@ -52,6 +56,8 @@ function start(state: string, ticks: number) {
 const WEIGHTS: Record<string, number> = { idle: 2, walk: 3, sit: 1, look: 0.8, wave: 0.4, jump: 0.3, spin: 0.3, nod: 0.3, shy: 0.2 };
 function think() {
   if (quiet()) { start('sit', 200); return; }                  // no molestar: sentadito y quieto
+  if (Date.now() < meditateUntil) { start('meditate', 200); return; }
+  if (focusEnd) { start(Math.random() < 0.7 ? 'idle' : 'sit', 100); return; }   // en enfoque no se pasea
   if (panelEl.classList.contains('on') || permEl.classList.contains('on')) { start('idle', 40); return; }   // te espera quieto
   let r = Math.random() * Object.values(WEIGHTS).reduce((a, b) => a + b, 0);
   const pick = Object.keys(WEIGHTS).find((k) => (r -= WEIGHTS[k]) < 0) || 'idle';
@@ -114,6 +120,15 @@ function draw(alpha: number) {
     ctx.fillStyle = PAL[ch]; ctx.fillRect(rx * S, top + ry * S, S, S);
   }));
   if (pet.state === 'jump' || (pet.state === 'happy' && t % 20 < 10)) sparkle(t);
+  if (focusEnd) {                                     // barrita del enfoque sobre su cabeza
+    const left = Math.max(0, (focusEnd - Date.now()) / FOCUS);
+    ctx.fillStyle = '#f3d9cc'; ctx.fillRect(4 * S, top - 6, 10 * S, 3);
+    ctx.fillStyle = '#e5534b'; ctx.fillRect(4 * S, top - 6, 10 * S * left, 3);
+  }
+  if (pet.state === 'meditate') {                     // aura tranquila que respira
+    ctx.fillStyle = `rgba(217,119,87,${0.12 + 0.1 * Math.sin(t / 10)})`;
+    ctx.beginPath(); ctx.ellipse(W / 2, top + 5 * S, 8.5 * S, 5 * S, 0, 0, Math.PI * 2); ctx.fill();
+  }
   placeOverlays(x, y);
 }
 
@@ -296,7 +311,7 @@ let quietUntil = 0, usage: Usage | null = null, warned = '';
 const quiet = () => Date.now() < quietUntil;
 const LABELS: Record<string, string> = {
   idle: 'Mirándote', walk: 'Paseando', sit: 'Sentadito', look: 'Curioseando', wave: 'Saludándote', jump: 'Saltando de alegría',
-  spin: 'Dando vueltitas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude',
+  spin: 'Dando vueltitas', nod: 'Asintiendo', shy: 'Sonrojado', happy: 'Feliz', think: 'Pensando con Claude', meditate: 'Meditando contigo',
 };
 
 function openPanel() {
@@ -325,8 +340,13 @@ function openMenu() {
     ['\uE706', 'Plan de hoy', '', greet],
     ['\uE9D2', 'Tu uso de Claude', usage ? `${usage.limits[0].pct}%` : '', openUsage],
     'Cuidarte',
+    ['\uE708', 'Relajarme un rato', '', offerRelax],
+    focusEnd ? ['\uE916', 'Detener enfoque', `${Math.ceil((focusEnd - Date.now()) / 60_000)} min`, () => toggleFocus()]
+      : ['\uE916', 'Enfoque de 25 min', '', () => toggleFocus()],
     quiet() ? ['\uE708', 'Volver a molestar', `${left} min`, () => { quietUntil = 0; start('jump', 24); say('¡Volví! Te hago compañía otra vez.', 3); }]
       : ['\uE7ED', 'No molestar', '', chooseQuiet],
+    null,
+    ['\uE77B', 'Lo que sé de ti', '', openAbout],
     null,
     ['\uE711', 'Cerrar Claudecito', '', () => api.quit()],
   ];
@@ -500,6 +520,126 @@ async function greet() {
   if (s) panelEl.append(el('p', 'note', `La última vez estábamos en: ${short(s.first, 90)}`));
   panelEl.append(box, foot);
   pet.waveUntil = pet.t + 60;
+  openPanel();
+}
+
+// ---------- cuidarte: enfoque, pausas y conocerte ----------
+const FOCUS = 25 * 60_000;
+let focusEnd = 0, meditateUntil = 0;
+function toggleFocus() {
+  if (focusEnd) { focusEnd = 0; say('Enfoque detenido.', 3); return; }
+  focusEnd = Date.now() + FOCUS; start('nod', 30);
+  say('25 minutos de enfoque. ¡A darle!', 4);
+}
+function chime() {                                    // dos notitas suaves
+  const ac = new AudioContext();
+  [660, 880].forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+    const at = ac.currentTime + i * 0.18;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.15, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5);
+    o.start(at); o.stop(at + 0.55);
+  });
+}
+setInterval(() => {
+  if (focusEnd && Date.now() >= focusEnd) {
+    focusEnd = 0; chime(); start('jump', 24);
+    say('¡Enfoque listo! Descansa 5 minutos.', 8);
+  }
+  if (meditateUntil && Date.now() >= meditateUntil) {
+    meditateUntil = 0; start('happy', 40);
+    say('Listo. ¿Más tranquilo? Seguimos cuando quieras.', 5);
+  }
+}, 1000);
+
+function choice(title: string, ask: string, note: string, buttons: [string, () => void][]) {
+  setKind(panelEl, 'choice');
+  panelEl.replaceChildren(header(title, '', () => closePanel()), el('p', 'ask', ask));
+  if (note) panelEl.append(el('p', 'note', note));
+  const row = el('div', 'row end');
+  buttons.forEach(([name, fn], i) => {
+    const b = el('button', i === buttons.length - 1 ? 'primary' : 'secondary', name);
+    b.addEventListener('click', () => { closePanel(false); fn(); });
+    row.append(b);
+  });
+  panelEl.append(row);
+  openPanel();
+}
+
+async function offerRelax() {
+  const d = await api.data();
+  start('happy', 30);
+  choice('Un respiro', 'Hagamos una pausa. ¿Te propongo algo de lo que te gusta, ponemos música o meditamos 5 minutos?', '', [
+    ['Algo que me guste', () => suggestFun(d.facts.length > 0)],
+    [d.music ? `Poner ${short(d.music, 16)}` : 'Poner música', () => { api.music(d.music); start('nod', 60); say('¡A relajarnos juntos!', 4); }],
+    ['Meditar', () => { meditateUntil = Date.now() + 5 * 60_000; start('meditate', 200); say('Respira conmigo… inhala… exhala…', 6); }],
+  ]);
+}
+
+async function suggestFun(knowsYou: boolean) {
+  if (!knowsYou) return askAbout('series');
+  start('think', 400);
+  const ans = await api.fun();
+  start('happy', 40);
+  say(ans ? short(ans, 200) : '¿Una caminata corta? Te hará bien.', 9);
+}
+
+const QUESTIONS: [string, string, string][] = [
+  ['name', '¿Cómo te gusta que te llame?', 'Tu nombre o apodo'],
+  ['coffee', '¿Cómo te gusta el cafecito?', 'Por ejemplo: con leche y poquita azúcar'],
+  ['music', '¿Qué música te gusta para trabajar?', 'Un género, un artista o una playlist'],
+  ['series', '¿Qué serie te tiene enganchado ahora?', 'Una o varias, como quieras'],
+  ['creators', '¿Qué streamers o youtubers sigues?', 'Sus nombres, para saber qué te gusta ver'],
+  ['movies', '¿Cuáles son tus películas favoritas?', 'Así te recomiendo cosas que te van a gustar'],
+  ['relax_music', '¿Y qué música te relaja?', 'La pondré cuando necesitemos un respiro'],
+  ['snack', '¿Cuál es tu snack favorito?', ''],
+  ['break', '¿Qué te gusta hacer en tus descansos?', ''],
+  ['best_time', '¿A qué hora del día rindes más?', ''],
+  ['motivation', '¿Qué te anima cuando estás cansado?', ''],
+  ['dream', '¿Qué sueño quieres cumplir con lo que creas?', ''],
+];
+const REACTIONS: Record<string, string> = {
+  name: '¡Encantado, {a}!', coffee: '¡Anotado! Café {a}, como te gusta.', music: '¡Buena elección! La tendré en cuenta.',
+  relax_music: '¡Perfecto! La pondré cuando descansemos.', snack: '¡Mmm, {a}! Qué rico.', dream: 'Lo vamos a lograr juntos.',
+};
+
+async function askAbout(key?: string) {
+  const d = await api.data();
+  const q = QUESTIONS.find(([k]) => (key ? k === key : !d.known.includes(k)));
+  if (!q) { say('¡Ya me contaste todo!', 3); return; }
+  const [k, question, hint] = q;
+  setKind(panelEl, 'choice');
+  const box = composer(hint || 'Escribe tu respuesta', '\uE724', async (a) => {
+    closePanel(false);
+    await api.learn(k, a);
+    start('jump', 24);
+    say(T(REACTIONS[k] || '¡Anotado! Ya te conozco un poquito más.').replace('{a}', a), 4);
+  });
+  const no = el('button', 'link', 'Ahora no');
+  no.addEventListener('click', () => { closePanel(false); say('¡Va! Otro día me cuentas.', 3); });
+  const foot = el('div', 'foot'); foot.append(no);
+  panelEl.replaceChildren(header('Conociéndote', '', () => closePanel()), el('p', 'ask', question), box, foot);
+  pet.waveUntil = pet.t + 40;
+  openPanel();
+}
+
+async function openAbout() {
+  const d = await api.data();
+  setKind(panelEl, 'about');
+  const list = el('div', 'facts');
+  if (!d.facts.length) list.append(el('p', 'note', 'Todavía nada. ¡Cuéntame de ti!'));
+  for (const [label, value] of d.facts) {
+    const row = el('div', 'fact');
+    row.append(el('span', 'label', label), el('span', 'value'));
+    row.lastChild!.textContent = value;                // lo que escribiste, tal cual
+    list.append(row);
+  }
+  const forget = el('button', 'secondary', 'Olvidar todo');
+  forget.addEventListener('click', async () => { await api.forget(); closePanel(false); say('Listo, lo olvidé todo. Empezamos de cero.', 4); });
+  const ask = el('button', 'primary', 'Pregúntame algo');
+  ask.addEventListener('click', () => askAbout());
+  const row = el('div', 'row end'); row.append(forget, ask);
+  panelEl.replaceChildren(header('Lo que sé de ti', 'Solo se guarda en esta PC', () => closePanel()), list, row);
   openPanel();
 }
 

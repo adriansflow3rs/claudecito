@@ -31,7 +31,7 @@ export function petRows(o: Look): string[] {
   const rows = BODY.map((r) => [...r]);
   const { state: st, t } = o;
   for (const e of EYES) rows[2][e] = rows[3][e] = '#';  // borra los ojos y los pone según el ánimo
-  if (o.blink || st === 'sit' && Math.floor(t / 40) % 4 === 3) {
+  if (o.blink || st === 'meditate' || st === 'sit' && Math.floor(t / 40) % 4 === 3) {
     for (const e of EYES) rows[3][e] = 'K';             // ojitos cerrados
   } else if (['happy', 'jump', 'shy'].includes(st) || o.dragging) {
     for (const e of EYES) rows[2][e] = rows[3][e - 1] = rows[3][e + 1] = 'K';   // ^ ^
@@ -55,7 +55,7 @@ export function petRows(o: Look): string[] {
   const legs = o.dragging || o.falling ? LEGS.dangle
     : o.moving ? LEGS[Math.floor(t / 3) % 2 ? 'stepA' : 'stepB'] : LEGS.stand;
   const out = rows.map((r) => r.join(''));
-  if (st !== 'sit') out.push(...legs);                // sentadito: sin patitas
+  if (st !== 'sit' && st !== 'meditate') out.push(...legs);   // sentadito: sin patitas
   if (o.squash) out.splice(1, 1);                     // aplastadito al aterrizar
   return out;
 }

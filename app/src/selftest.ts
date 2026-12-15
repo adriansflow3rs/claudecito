@@ -6,7 +6,7 @@ import * as path from 'path';
 import { ClaudeEvent, EventTail, parseLines } from './events';
 import { niceReset, parseUsage, usageDetails } from './usage';
 import { chatPrompt, clean, latestSession, sessionInfo } from './claude';
-import { load, parseJson, planTasks, today, update } from './data';
+import { aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
 
 assert.deepStrictEqual(parseLines('{"e":"done","t":1}\nroto\n\n{"x":1}\n').map((e) => e.e), ['done']);
 
@@ -77,4 +77,11 @@ assert.deepStrictEqual(parseJson('claro: {"message": "¡Va!", "tasks": ["x"]} li
 assert.strictEqual(parseJson('sin json'), null);
 assert.deepStrictEqual(planTasks({ tasks: [' uno ', '', 'dos', 'tres', 'cuatro', 'cinco'] }, 'p'), ['uno', 'dos', 'tres', 'cuatro']);
 assert.deepStrictEqual(planTasks(null, 'mi plan'), ['mi plan']);
+// lo que sabe de ti
+const me = { tasks: ['x'], day: { date: '2026-01-05', plan: 'tienda' }, profile: { name: 'Ana', music: 'jazz', raro: 'no' } };
+assert.deepStrictEqual(facts(me), [['Te llamas', 'Ana'], ['Música para trabajar', 'jazz']], 'solo claves conocidas');
+assert.strictEqual(musicTaste(me), 'jazz');
+const line = aboutLine(me, '2026-01-05');
+assert.ok(line.includes('Su plan de hoy: tienda') && line.includes('te llamas: Ana') && line.includes('Tareas pendientes: x'));
+assert.ok(!aboutLine(me, '2026-01-06').includes('plan'), 'el plan de ayer no cuenta');
 console.log('ok');

@@ -1,13 +1,13 @@
 // Claudecito: una ventana transparente del tamaño del escritorio, siempre encima. Los clics la atraviesan
 // salvo cuando el mouse está sobre la mascota o sobre uno de sus globos.
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import { shell, app, BrowserWindow, ipcMain, screen } from 'electron';
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { EVENTS, EventTail } from './events';
 import { fetchUsage, Usage } from './usage';
-import { askClaude, chatPrompt, latestSession, planPrompt, Turn } from './claude';
-import { load, parseJson, planTasks, today, update } from './data';
+import { askClaude, chatPrompt, funPrompt, latestSession, planPrompt, Turn } from './claude';
+import { aboutLine, facts, load, musicTaste, parseJson, planTasks, today, update } from './data';
 
 let win: BrowserWindow | null = null;
 
@@ -39,7 +39,17 @@ ipcMain.on('click-through', (_e, on: boolean) => win?.setIgnoreMouseEvents(on, {
 ipcMain.on('quit', () => app.quit());
 ipcMain.handle('session', () => latestSession());
 const lang = () => (app.getLocale().startsWith('es') ? 'es' : 'en');
-ipcMain.handle('data', () => { const d = load(); return { tasks: d.tasks, day: d.day, name: d.profile?.name || '' }; });
+ipcMain.handle('data', () => {
+  const d = load();
+  return { tasks: d.tasks, day: d.day, name: d.profile?.name || '', facts: facts(d), known: Object.keys(d.profile || {}), music: musicTaste(d) };
+});
+ipcMain.handle('learn', (_e, key: string, value: string) => update((d) => { d.profile = { ...d.profile, [key]: value.trim() }; }) && true);
+ipcMain.handle('forget', () => update((d) => { d.profile = {}; d.music = []; d.seen = {}; }) && true);
+ipcMain.handle('fun', () => askClaude(funPrompt(latestSession(), lang(), aboutLine(load(), today()))));
+ipcMain.on('music', (_e, taste: string) => {       // tu música en Spotify si lo tienes; si no, en YouTube
+  shell.openExternal('spotify:search:' + encodeURIComponent(taste || 'lofi relax')).catch(() =>
+    shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent((taste || 'lofi') + ' relajante')));
+});
 ipcMain.handle('task-add', (_e, t: string) => update((d) => { if (t.trim() && !d.tasks.includes(t.trim())) d.tasks.push(t.trim()); }).tasks);
 ipcMain.handle('task-done', (_e, t: string) => update((d) => { d.tasks = d.tasks.filter((x) => x !== t); }).tasks);
 ipcMain.handle('plan', async (_e, plan: string) => {
@@ -51,7 +61,7 @@ ipcMain.handle('plan', async (_e, plan: string) => {
   return { message: typeof ans?.message === 'string' ? ans.message : '', tasks };
 });
 ipcMain.handle('chat', (_e, history: Turn[], q: string) =>
-  askClaude(chatPrompt(history, q, latestSession(), lang())));
+  askClaude(chatPrompt(history, q, latestSession(), lang(), aboutLine(load(), today()))));
 ipcMain.on('focus-window', () => win?.focus());                          // para cerrar su menú cuando haces clic afuera
 
 let usage: { at: number; data: Usage | null; pending?: Promise<Usage | null> } = { at: 0, data: null };
