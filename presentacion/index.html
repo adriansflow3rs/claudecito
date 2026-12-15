@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claudecito para Claude Code</title>
+<meta name="claude:search" content="Página de presentación de Claudecito, una mascota de escritorio que acompaña a Claude Code. Tiene una demo animada en pixel art donde la mascota reacciona cuando Claude trabaja, termina, pide permiso o hace un commit. Explica qué hace, cómo funciona y en qué estado está el prototipo, como una propuesta de producto o pitch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--o:#d97757;--od:#b45a3f;--ink:#141413;--bg:light-dark(#ffffff,#141413);--tx:light-dark(#141413,#f1efe8);--mut:light-dark(#5b5a55,#a9a79f);--line:light-dark(#e7e5dd,#2e2d2a);--card:light-dark(#f6f5f1,#1d1c1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Pixelify Sans',Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(28px,3.6vw,40px);margin-bottom:12px}
+h3{font-size:22px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:66ch}
+.band{padding-block:clamp(32px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--mut);font-size:17px}
+
+/* hero */
+.hero{background:var(--o);color:var(--ink)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero p{font-size:17px}
+.hero .note{font-size:14px;opacity:.8;margin-top:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+button{font:500 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--ink);color:#fff;cursor:pointer}
+button:hover{background:#2c2a27}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button.on{background:#fff;color:var(--ink)}
+@media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+
+/* escritorio de la demo */
+.desk{position:relative;aspect-ratio:16/11;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,#f3c9b4,#e9a98a);box-shadow:0 18px 40px -18px #5a2a1a}
+.win{position:absolute;left:7%;top:8%;width:62%;height:58%;border-radius:10px;background:#1e1d1b;color:#e9e6dd;box-shadow:0 10px 24px -10px #3a1b10;display:flex;flex-direction:column;overflow:hidden}
+.bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#2b2a27;font-size:13px;color:#bdbab1}
+.bar i{width:9px;height:9px;border-radius:50%;background:#55534e}
+.bar span{margin-left:6px}
+.term{flex:1;padding:10px 12px;font:13px/1.5 ui-monospace,Consolas,monospace;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.term div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.term .u{color:#fff}.term .g{color:#7ee787}.term .c{color:#eb9a7d}.term .y{color:#f2cc60}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:9%;background:#ffffffb3;display:flex;align-items:center;gap:10px;padding:0 12px}
+.taskbar b{width:22px;height:22px;border-radius:6px;background:#fff;box-shadow:0 1px 2px #0002}
+.taskbar b.cc{background:var(--o)}
+.taskbar em{margin-left:auto;font:500 12px Inter;color:#5a3a2c;font-style:normal}
+#pet{position:absolute;bottom:9%;left:0;image-rendering:pixelated;width:44%;transform:translateX(-50%)}
+.bub,.tag,.perm{position:absolute;bottom:38%;background:#fff;color:var(--ink);border:0.5px solid #e8e6df;box-shadow:0 6px 18px -8px #0005;transform:translateX(-50%);opacity:0;transition:opacity .25s;pointer-events:none}
+.bub{font:15px/1.35 Georgia,serif;padding:8px 13px 9px;border-radius:14px;white-space:pre}
+.bub small,.perm small{display:flex;align-items:center;gap:5px;font:600 12px Inter,sans-serif;color:var(--ink);margin-bottom:2px}
+.bub::after,.perm::after{content:"";position:absolute;left:var(--tx,50%);bottom:-6px;width:11px;height:11px;background:#fff;border:0.5px solid #e8e6df;border-top:0;border-left:0;transform:translateX(-50%) rotate(45deg)}
+.tag{display:flex;align-items:center;gap:6px;font:500 13px Inter,sans-serif;padding:4px 11px 4px 8px;border-radius:99px;white-space:nowrap}
+.perm{width:min(300px,62%);padding:12px 14px 12px;border-radius:14px;text-align:left}
+.perm b{display:block;font:15px/1.3 Georgia,serif;margin:6px 0 8px;font-weight:400}
+.perm code{display:block;background:#f0eee6;color:var(--ink);font-size:12px;padding:6px 8px;border-radius:6px}
+.perm p{font:12px Inter,sans-serif;color:#73726c;margin:8px 0 0}
+.show{opacity:1}
+.spark{width:14px;height:14px;flex:none}
+.sample{font-size:13px;opacity:.8;margin-top:8px}
+
+/* secciones */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px;margin-top:28px}
+.grid p{color:var(--mut)}
+.grid h3 span{color:var(--o)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin-top:28px}
+.step{background:var(--card);border-radius:14px;padding:20px}
+.step b{display:block;font:600 34px 'Pixelify Sans',sans-serif;color:var(--o);margin-bottom:6px}
+.step p{color:var(--mut);margin:0}
+code{font:14px ui-monospace,Consolas,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:20px;margin-top:28px}
+.facts div{border-top:2px solid var(--o);padding-top:12px}
+.facts strong{display:block;font:600 clamp(30px,4vw,44px)/1 'Pixelify Sans',sans-serif;margin-bottom:6px}
+.facts span{color:var(--mut)}
+.dark{background:var(--ink);color:#f1efe8}
+.dark .lead,.dark li{color:#c9c6bd}
+.dark ul{margin:16px 0 0;padding-left:20px;max-width:70ch}
+.dark li{margin-bottom:8px}
+.dark li b{color:#fff}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+footer p{max-width:none}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:28px;margin-top:28px;align-items:start}
+.shots figure{margin:0}
+.shots img{display:block;max-width:100%;height:auto;border-radius:12px;border:0.5px solid var(--line);box-shadow:0 10px 30px -18px #0006}
+.shots figcaption{margin-top:10px;color:var(--mut);font-size:15px}
+@media(prefers-reduced-motion:reduce){.bub,.tag,.perm{transition:none}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>Claudecito, el compañero de escritorio de Claude Code</h1>
+      <p>Una mascota que vive en tu pantalla: te muestra qué está haciendo Claude, te cuenta cuándo te pide permiso, recuerda qué estás construyendo y te cuida mientras trabajas.</p>
+      <p>Pruébalo: dale una orden a Claude y mira cómo reacciona.</p>
+      <div class="btns" id="btns">
+        <button id="b-busy">Pedirle algo a Claude</button>
+        <button id="b-need">Claude pide permiso</button>
+        <button id="b-commit">Hacer un commit</button>
+        <button id="b-tests">Correr los tests</button>
+      </div>
+      <p class="note">La demo se reproduce sola si no tocas nada.</p>
+    </div>
+    <div>
+      <div class="desk" id="desk">
+        <div class="win">
+          <div class="bar"><i></i><i></i><i></i><span>Claude Code · tienda</span></div>
+          <div class="term" id="term"></div>
+        </div>
+        <canvas id="pet" width="192" height="84" aria-label="Claudecito, la mascota en pixel art"></canvas>
+        <div class="tag" id="tag"></div>
+        <div class="perm" id="perm" role="status"></div>
+        <div class="bub" id="bub"></div>
+        <div class="taskbar"><b></b><b class="cc"></b><b></b><b></b><em id="clock">10:24</em></div>
+      </div>
+      <p class="sample">Sesión de ejemplo. La mascota y sus reacciones son las de la app real.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Puedes dejar la terminal: él te avisa</h2>
+    <p class="lead">Claude Code trabaja minutos enteros solo. Hoy hay que volver a mirar la ventana para saber si terminó o si espera un permiso. Claudecito lo dice con un gesto y un globo corto, solo cuando estás en otra ventana.</p>
+    <div class="grid">
+      <div><h3>Ves qué hace Claude <span>en vivo</span></h3><p>Una etiquetita sobre su cabeza dice lo que hace Claude en ese momento: editando carrito.py, corriendo los tests, buscando en internet. Salta cuando termina y aplaude los commits.</p></div>
+      <div><h3>Te cuenta qué permiso pide</h3><p>Cuando Claude necesita tu permiso, Claudecito se queda quieto y te lo muestra en su globo: qué quiere hacer y el comando exacto. Tú decides en Claude Code; él nunca aprueba nada.</p></div>
+      <div><h3>Tu uso de Claude, a la vista</h3><p>Cuánto llevas de tu sesión y de la semana, y cuándo se reinicia, sin escribir comandos. Te avisa solo si pasas el 80%.</p></div>
+      <div><h3>Recuerda qué estás creando</h3><p>Lee tus sesiones de Claude Code en tu PC y te dice en qué ibas. Con doble clic le preguntas lo que quieras, y responde sabiendo en qué proyecto estás.</p></div>
+      <div><h3>Te cuida sin molestar</h3><p>Te saluda en la mañana y arma tus tareas del día. Si llevas mucho sin parar, te ofrece la música que sabe que te gusta o 5 minutos de meditación.</p></div>
+      <div><h3>Vive en tu escritorio</h3><p>Camina, se sube a las ventanas y trepa por sus bordes, y saca su laptop, su cuaderno o su gráfica según lo que estés haciendo tú.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Se siente parte de Claude</h2>
+    <p class="lead">Sus ventanas hablan el idioma de la app de Claude: el destello naranja, letra serif cuando habla Claudecito y la misma caja para escribir.</p>
+    <div class="shots">
+      <figure><img src="img/chat.png" width="370" height="239" alt="Chat con Claudecito: preguntas en qué ibas y responde que estaban con el carrito de la tienda"><figcaption>Habla contigo con doble clic</figcaption></figure>
+      <figure><img src="img/uso.png" width="325" height="242" alt="Ventana Tu uso de Claude con la sesión actual al 62% y la semana al 9%"><figcaption>Tu uso, sin escribir comandos</figcaption></figure>
+      <figure><img src="img/menu.png" width="252" height="496" alt="Menú de Claudecito con opciones como En qué íbamos, Hablar, Tus tareas y Tu uso de Claude"><figcaption>Todo a un clic derecho</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="background:var(--card)">
+  <div class="wrap">
+    <h2>Se conecta con los hooks de Claude Code</h2>
+    <p class="lead">No hace falta tocar Claude Code: usa la configuración de hooks que ya existe.</p>
+    <div class="steps">
+      <div class="step" style="background:var(--bg)"><b>1</b><p>Claude Code dispara un hook cuando recibe un pedido, cuando usa una herramienta, cuando pide permiso y cuando termina.</p></div>
+      <div class="step" style="background:var(--bg)"><b>2</b><p>El hook anota un evento corto en un archivo local, en segundo plano, sin hacer esperar a Claude.</p></div>
+      <div class="step" style="background:var(--bg)"><b>3</b><p>Claudecito lee ese archivo cada segundo y reacciona. Solo mira: nunca responde ni aprueba nada por ti.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Ya funciona como prototipo</h2>
+    <p class="lead">Lo uso a diario en Windows. Se instala y se quita con doble clic.</p>
+    <div class="facts">
+      <div><strong>1 archivo</strong><span>Python con tkinter, sin dependencias extra</span></div>
+      <div><strong>100% local</strong><span>Lo que aprende de ti se guarda solo en tu PC</span></div>
+      <div><strong>Claude Code</strong><span>La IA pasa por tu propio Claude Code, sin otra clave</span></div>
+      <div><strong>Windows</strong><span>Probado en Windows 11; Mac sería el siguiente paso</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap">
+    <h2>Por qué tendría sentido en Claude Code</h2>
+    <p class="lead">Claude Code ya tiene una mascota que aparece al abrirlo. Claudecito la saca de la terminal y la vuelve útil todo el día.</p>
+    <ul>
+      <li><b>Permisos que no se pierden.</b> Si Claude espera tu aprobación mientras estás en otra ventana, lo ves en tu escritorio y no pierdes minutos.</li>
+      <li><b>Menos ventanas que vigilar.</b> Las tareas largas de Claude se pueden dejar corriendo mientras haces otra cosa.</li>
+      <li><b>Presencia de marca.</b> El personaje de Claude Code acompaña al usuario fuera de la terminal, de forma tierna y no invasiva.</li>
+      <li><b>Bienestar real.</b> Pausas, música y meditación cuando el trabajo se alarga, sin notificaciones molestas.</li>
+      <li><b>Fácil de integrar.</b> Todo lo que necesita ya existe: los hooks y el CLI de Claude Code.</li>
+    </ul>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <p>Propuesta de concepto hecha por un usuario de Claude Code. No es un producto oficial de Anthropic; el personaje de Claude Code pertenece a Anthropic.</p>
+  </div>
+</footer>
+
+<script>
+{
+const PAL={'#':'#d77757',h:'#eb9a7d',d:'#b45a3f',K:'#1f1a17',p:'#f29aa0',L:'#3b4252',S:'#151922',B:'#c9ced6',b:'#99a0ac'};
+const BODY=["...hhhhhhhhhhh#...","...h##########d...","...h#K######K#d...","...h#K######K#d...",".hh#############d.",".##############dd.","...###########d...","...dddddddddddd..."];
+const LEGS={stand:["....d.d....d.d....","....d.d....d.d...."],stepA:["....d.d....d.d....","......d......d...."],stepB:["....d.d....d.d....","....d......d......"]};
+const LAPTOP=["LLLLLLLLLLL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LSSSSSSSSSL...","LLLLLLLLLLL...","BBBBBBBBBBBBBB",".bbbbbbbbbbbb."];
+const HEART=[".pp.pp.","ppppppp",".ppppp.","..ppp..","...p..."];
+const CODE=['#7ee787','#79c0ff','#ffa657','#d2a8ff','#f2cc60'];
+const C=32,R=14,TOP=4,PX=14,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cv=document.getElementById('pet'),ctx=cv.getContext('2d'),desk=document.getElementById('desk');
+const term=document.getElementById('term'),bub=document.getElementById('bub'),tag=document.getElementById('tag'),perm=document.getElementById('perm');
+const SPARK='<svg class="spark" viewBox="-10 -10 20 20" aria-hidden="true">'+[1,.72,.92,.66,.98,.78,.88,.7,.95,.74].map((k,i)=>{const a=Math.PI*2*i/10+.3;return `<line x1="0" y1="0" x2="${(Math.cos(a)*8*k).toFixed(1)}" y2="${(Math.sin(a)*8*k).toFixed(1)}"/>`}).join('')+'</svg>';
+document.head.insertAdjacentHTML('beforeend','<style>.spark line{stroke:#d97757;stroke-width:2.2;stroke-linecap:round}</style>');
+cv.width=C*6;cv.height=R*6;
+let x=60,dir=1,st='walk',until=40,t=0,heart=0,lines=[],code=[3,6,4,5,2],busy=false,auto=true,bubT=0;
+
+function px(c,col,row){if(c==='.'||!c)return;ctx.fillStyle=PAL[c];ctx.fillRect(col*6,row*6,6,6)}
+function draw(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const g=BODY.map(r=>r.split(''));
+  const blink=t%46<2;
+  if(blink)for(const y of [2])for(const e of [5,12])g[y][e]='#';
+  let lift=0;
+  if(st==='jump')lift=Math.round(Math.abs(Math.sin(t/3))*3);
+  if(st==='wave'){g[4][16]='.';g[5][15]='#';g[5][16]='.';}
+  if(st==='clap'){g[4][1]=g[4][2]=g[4][16]='.';g[5][1]='.';g[5][16]='.';}
+  const legs=st==='walk'?(t%4<2?LEGS.stepA:LEGS.stepB):LEGS.stand;
+  const rows=[...g,...legs.map(r=>r.split(''))];
+  const flip=dir<0&&st==='walk';
+  rows.forEach((r,y)=>r.forEach((c,i)=>px(c,PX+(flip?17-i:i),TOP+y-lift)));
+  if(st==='wave'){const up=t%8<4;px('h',PX+16,TOP+3-lift);px('#',PX+(up?17:16),TOP+2-lift);px('#',PX+(up?17:16),TOP+1-lift)}
+  if(st==='clap'){const c=t%6<3;px('h',PX+(c?3:2),TOP+3-lift);px('#',PX+(c?3:1),TOP+2-lift);px('d',PX+(c?14:15),TOP+3-lift);px('d',PX+(c?14:16),TOP+2-lift)}
+  if(st==='type'){
+    LAPTOP.forEach((r,y)=>r.split('').forEach((c,i)=>px(c,i,R-LAPTOP.length+y)));
+    code.forEach((w,j)=>{if(j<5){ctx.fillStyle=CODE[j];ctx.fillRect(12,(R-LAPTOP.length+1+j)*6+1,Math.min(w,8)*6,4)}});
+  }
+  if(heart>0){const hy=Math.max(0,3-Math.floor((40-heart)/8));HEART.forEach((r,y)=>r.split('').forEach((c,i)=>px(c,PX+12+i,hy+y-2)))}
+}
+function place(){
+  const w=desk.clientWidth;
+  cv.style.left=x+'px';
+  for(const el of [bub,tag,perm]){
+    const half=Math.max(el.offsetWidth/2+6,40),left=Math.min(Math.max(x,half),w-half);
+    el.style.left=left+'px';   // el piquito apunta a Claudecito aunque el globo choque con el borde
+    el.style.setProperty('--tx',Math.min(Math.max(50+(x-left)/(el.offsetWidth||1)*100,12),88)+'%');
+  }
+}
+function say(text,sub,secs){
+  clearTimeout(bubT);bub.innerHTML='';doing('');
+  if(sub){bub.insertAdjacentHTML('beforeend','<small>'+SPARK+'<span></span></small>');bub.querySelector('small span').textContent=sub}
+  const a=document.createElement('span');bub.appendChild(a);
+  bub.classList.add('show');
+  let i=0;const typeIt=()=>{a.textContent=text.slice(0,++i);if(i<text.length)setTimeout(typeIt,still?0:28)};typeIt();
+  bubT=setTimeout(()=>bub.classList.remove('show'),secs*1000);
+}
+function line(text,cls){lines.push([text,cls]);lines=lines.slice(-9);term.innerHTML='';for(const [s,k] of lines){const d=document.createElement('div');d.textContent=s;if(k)d.className=k;term.appendChild(d)}}
+function start(s,n){st=s;until=t+n}
+function doing(text){if(text){tag.innerHTML=SPARK;tag.append(text);tag.classList.add('show')}else tag.classList.remove('show')}
+function ask(show){
+  if(!show){perm.classList.remove('show');return}
+  perm.innerHTML='<small>'+SPARK+'Claude te pide permiso</small><b>Quiere correr un comando</b><code>npm install stripe</code><p>Apruébalo o recházalo en Claude Code.</p>';
+  doing('');bub.classList.remove('show');perm.classList.add('show');place();
+}
+
+const work=['● Leyendo src/carrito.py','● Editando src/carrito.py  +42 −3','● Editando templates/carrito.html','● Corriendo pytest  12 pasaron','● Revisando el total con descuento'];
+const live=['leyendo carrito.py','editando carrito.py','editando carrito.html','corriendo los tests','revisando el total'];
+let timers=[];
+function later(ms,f){timers.push(setTimeout(f,ms))}
+function clear(){timers.forEach(clearTimeout);timers=[]}
+function act(e){
+  if(e==='busy'){
+    busy=true;start('type',9999);line('> agrega el carrito de compras','u');
+    work.forEach((w,i)=>later(900+i*900,()=>{line(w,'c');doing(live[i])}));
+    later(900+work.length*900+300,()=>act('done'));
+  }else if(e==='done'){
+    busy=false;doing('');line('✓ Listo: el carrito ya suma productos y descuentos.','g');start('jump',24);say('¡Claude terminó!','Claudecito',3.5);
+  }else if(e==='need'){
+    busy=false;ask(false);line('> agrega pagos con Stripe','u');
+    later(500,()=>{line('? ¿Permitir que Claude ejecute: npm install stripe? (s/n)','y');start('wave',70);ask(true)});
+    later(5000,()=>{line('s','u');ask(false);line('● Instalando stripe','c');start('jump',20)});
+  }else if(e==='commit'){
+    line('$ git commit -m "Agrega el carrito"','u');line('[main 3f2a1c9] Agrega el carrito','g');start('clap',36);heart=40;say('¡Commit!','Claudecito',3);
+  }else if(e==='tests'){
+    line('$ pytest','u');later(700,()=>{line('14 passed in 0.82s','g');start('clap',36);say('Tests en verde','Claudecito',3)});
+  }
+}
+const story=[['busy',0],['need',7600],['commit',14000],['tests',18500]];
+let loopT;
+function play(){clear();ask(false);doing('');story.forEach(([e,ms])=>later(ms,()=>act(e)));loopT=setTimeout(()=>{if(auto)play()},23500)}
+for(const e of ['busy','need','commit','tests'])document.getElementById('b-'+e).addEventListener('click',()=>{auto=false;clearTimeout(loopT);clear();ask(false);doing('');act(e)});
+
+function tick(){
+  t++;
+  if(heart>0)heart--;
+  const w=desk.clientWidth,pw=cv.clientWidth;
+  if(t>=until){
+    if(perm.classList.contains('show')){start('wave',40)}
+    else if(busy){start('type',9999)}
+    else if(st==='walk'){start('idle',still?9999:20+Math.random()*30)}
+    else{start(still?'idle':'walk',40+Math.random()*60);dir=Math.random()<.5?-1:1}
+  }
+  if(st==='type'){const tx=w*.78;x+=Math.sign(tx-x)*Math.min(3,Math.abs(tx-x))}
+  if(st==='walk'){x+=dir*2;if(x<pw*.45||x>w-pw*.45){dir=-dir;x=Math.min(Math.max(x,pw*.45),w-pw*.45)}}
+  if(st==='type'&&t%3===0)code=code.map(v=>Math.random()<.3?2+Math.floor(Math.random()*7):v);
+  place();draw();
+}
+const ro=new ResizeObserver(()=>{x=Math.min(x,desk.clientWidth-cv.clientWidth*.45)});ro.observe(desk);
+x=desk.clientWidth*.75;
+line('Claude Code · listo','c');
+draw();place();
+setInterval(tick,90);
+if(!still)setTimeout(play,1200);else act('need');
+const now=new Date();document.getElementById('clock').textContent=now.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+}
+</script>
+</body>
+</html>
