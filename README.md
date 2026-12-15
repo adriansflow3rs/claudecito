@@ -76,7 +76,7 @@ It also walks around your desktop, climbs your windows, and follows the Windows 
 **Windows, no Python needed**
 
 1. Download `Claudecito-Windows.zip` from the [latest release](https://github.com/adriansflow3rs/claudecito/releases/latest).
-2. Unzip it where you want to keep it, and open `Claudecito.exe`. The first run installs it.
+2. Right-click the zip and choose **Extract All**, then open `Claudecito.exe` from the extracted folder. The first run installs it. Opening it from inside the zip does not work, because the app needs the files next to it.
 3. Open a new Claude Code session.
 
 The exe is not signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.

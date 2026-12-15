@@ -184,6 +184,7 @@ def install(on=True):
 
 def install_window(on=True):
     """El instalador con la cara de la app de Claude, en vez de una consola."""
+    LANG['v'] = ui_language()
     title, lines, note = install(on)
     if sys.stdout is not None:                                  # desde una consola: texto simple
         print(title + '\n' + '\n'.join(('  ✓ ' if ok else '  ✗ ') + t for ok, t in lines) + '\n' + note)
@@ -312,7 +313,15 @@ LABELS = {'code': 'Programando contigo', 'chat': 'Chateando', 'music': 'Bailando
           'shy': 'Sonrojado', 'spin': 'Dando vueltitas', 'nod': 'Asintiendo', 'dizzy': 'Mareado', 'pet': 'Disfrutando tus caricias',
           'startle': 'Asustado', 'chase': 'Persiguiendo tu mouse', 'butterfly': 'Mirando una mariposa', 'ball': 'Jugando con su pelota'}
 GESTURES = {'wave': 0.5, 'clap': 0.3, 'jump': 0.3, 'yawn': 0.25, 'shy': 0.2, 'spin': 0.3, 'nod': 0.3, 'butterfly': 0.4}
-REACT = {'dizzy', 'pet', 'startle'}   # reacciones a ti: nada las interrumpe
+REACT = {'dizzy', 'pet', 'startle'}
+# Ajustes: (clave, nombre, opciones en orden; la primera es la de siempre)
+SETTINGS = [('move', 'Cuánto se mueve', ('Normal', 'Poco', 'Mucho')),
+            ('climb', 'Trepar ventanas', ('Sí', 'No')),
+            ('chase', 'Jugar con tu mouse', ('Sí', 'No')),
+            ('talk', 'Cuánto habla', ('Normal', 'Poco')),
+            ('sounds', 'Sonidos', ('No', 'Sí')),
+            ('outfit', 'Ropita', ('Automática', 'Ninguna', 'Gorrito', 'Lentes', 'Audífonos')),
+            ('lang', 'Idioma / Language', ('Automático', 'Español', 'English'))]   # reacciones a ti: nada las interrumpe
 WORK = {name for name, _ in ACTIVITIES}
 PROPS_LEFT = ('code', 'write', 'design', 'data')
 LAPTOP = ["LLLLLLLLLLL...",
@@ -343,6 +352,8 @@ class RECT(ctypes.Structure):
 class POINT(ctypes.Structure):
     _fields_ = [('x', ctypes.c_long), ('y', ctypes.c_long)]
 
+_WNDENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p) if sys.platform == 'win32' else None
+
 def idle_seconds():
     lii = _LII(); lii.cbSize = ctypes.sizeof(_LII)
     user32.GetLastInputInfo(ctypes.byref(lii))
@@ -357,6 +368,60 @@ def active_title():
 
 def work_area():
     r = RECT(); user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)   # pantalla sin la barra de tareas
+    return r
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [('cbSize', ctypes.c_ulong), ('rcMonitor', RECT), ('rcWork', RECT), ('dwFlags', ctypes.c_ulong)]
+
+def monitor_info(x, y):
+    """Monitor que tiene el punto (x, y): su rectángulo completo y el que queda sin la barra de tareas."""
+    mi = MONITORINFO(); mi.cbSize = ctypes.sizeof(MONITORINFO)
+    user32.GetMonitorInfoW(user32.MonitorFromPoint(POINT(int(x), int(y)), 2), ctypes.byref(mi))
+    return mi
+
+def virtual_screen():
+    """(izquierda, derecha) de todos tus monitores juntos."""
+    left = user32.GetSystemMetrics(76)
+    return left, left + user32.GetSystemMetrics(78)
+
+def fullscreen_now():
+    """True si la ventana activa ocupa todo su monitor: un juego, un video o una presentación."""
+    h = user32.GetForegroundWindow()
+    if not h:
+        return False
+    pid = ctypes.c_ulong(); user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    if pid.value == os.getpid():
+        return False
+    cls = ctypes.create_unicode_buffer(64); user32.GetClassNameW(h, cls, 64)
+    if cls.value in ('Progman', 'WorkerW', 'Shell_TrayWnd'):  # el escritorio no cuenta
+        return False
+    r = RECT(); user32.GetWindowRect(h, ctypes.byref(r))
+    m = monitor_info((r.left + r.right) // 2, (r.top + r.bottom) // 2).rcMonitor
+    return r.left <= m.left and r.top <= m.top and r.right >= m.right and r.bottom >= m.bottom
+
+def visible_windows():
+    """Ventanas de verdad que se ven (no minimizadas ni maximizadas): a las que puede trepar."""
+    out = []
+    def check(hwnd, _):
+        if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd) or user32.IsZoomed(hwnd):
+            return True
+        if not user32.GetWindowTextLengthW(hwnd):
+            return True
+        cloaked = ctypes.c_int(0)                              # ventanas "fantasma" de Windows 11
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(hwnd), 14, ctypes.byref(cloaked), 4)
+        pid = ctypes.c_ulong(); user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        r = RECT(); user32.GetWindowRect(hwnd, ctypes.byref(r))
+        if not cloaked.value and pid.value != os.getpid() and r.right - r.left > 300 and r.bottom - r.top > 200 and r.top > 60:
+            out.append((hwnd, r))
+        return True
+    user32.EnumWindows(_WNDENUM(check), 0)
+    return out
+
+def window_rect(hwnd):
+    """Dónde está ahora esa ventana, o None si ya no se ve."""
+    if not hwnd or not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd) or user32.IsZoomed(hwnd):
+        return None
+    r = RECT(); user32.GetWindowRect(hwnd, ctypes.byref(r))
     return r
 
 def cursor_pos():
@@ -378,7 +443,6 @@ def foreground_rect():
     return r if r.top > 60 else None
 
 # ---------- música que suena ahora (Spotify o YouTube Music, aunque esté minimizado) ----------
-_WNDENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p) if sys.platform == 'win32' else None
 
 def process_name(hwnd):
     pid = ctypes.c_ulong(); user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
@@ -461,16 +525,27 @@ REACTIONS = {'name': '¡Encantado, {a}!', 'coffee': '¡Anotado! Café {a}, como 
              'movies': '¡Qué buen gusto! Te recomendaré cosas parecidas.'}
 SEEN = {'creators': 'Lo que más ves en directo', 'series': 'Lo que más ves'}   # aprendido de lo que ves, sin preguntarte
 
+EPISODE = re.compile(r'(?:^|[\s(\-–:|,])(?:(?:S|T|Temporada|Season)\s*(\d+)\s*[:,.\-]?\s*)?'
+                     r'(?:E|Ep\.?|Episodio|Episode|Cap(?:ítulo|itulo|\.)?)\s*(\d+)\b', re.I)
+
+def episode_of(text):
+    """'T1 E5' si el título dice qué capítulo es; '' si no."""
+    m = EPISODE.search(text)
+    return (f'T{int(m[1])} E{int(m[2])}' if m[1] else f'capítulo {int(m[2])}') if m else ''
+
 def watching_from_title(title):
-    """('creators', 'Ibai') si estás viendo un directo en Twitch; ('series', 'One Piece') en plataformas de series.
-    shortcut: depende de cómo cada página titula su pestaña; Netflix no dice qué ves, así que no cuenta."""
+    """('creators', 'Ibai', '') si estás viendo un directo en Twitch; ('series', 'One Piece', 'capítulo 1071') en
+    plataformas de series. shortcut: depende de cómo cada página titula su pestaña; Netflix no dice qué ves."""
     t = re.sub(r'^\(\d+\)\s*', '', title).strip()
     for pat, kind in ((r'^(.+?) - Twitch$', 'creators'), (r'^(?:Watch )?(.+?) - (?:Watch on )?Crunchyroll$', 'series'),
                       (r'^(?:Watch |Ver )?(.+?) \| Disney\+$', 'series'), (r'^Prime Video: (.+)$', 'series'),
                       (r'^(.+?) \| Max$', 'series')):
         m = re.match(pat, t, re.I)
         if m and m[1].strip().lower() not in ('twitch', 'home', 'inicio', 'browse', 'explorar', 'following', 'siguiendo'):
-            return kind, re.sub(r'\s*\(.*?\)$', '', m[1]).strip()
+            name, ep = m[1].strip(), episode_of(m[1]) if kind == 'series' else ''
+            if ep:                                              # 'One Piece Episode 1071 - El título' -> 'One Piece'
+                name = EPISODE.split(name)[0].strip(' -–:|,')
+            return kind, re.sub(r'\s*\(.*?\)$', '', name).strip(), ep
     return None
 ASK_EVERY = 90 * 60        # una pregunta cada hora y media como mucho…
 ASKS_PER_DAY = 3           # …y no más de 3 al día
@@ -643,6 +718,8 @@ def ask_claude(prompt, timeout=90):
         return None
     os.makedirs(AI_DIR, exist_ok=True)
     try:
+        if LANG['v'] == 'en':                                    # responde en el idioma de la app
+            prompt += '\n\nAnswer in English, even though these instructions are in Spanish.'
         r = subprocess.run([exe, '-p', PERSONA + prompt, '--model', 'haiku'], capture_output=True, text=True,
                            encoding='utf-8', errors='ignore', timeout=timeout, cwd=AI_DIR,
                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -778,10 +855,213 @@ def save(d):
         json.dump(d, fh, ensure_ascii=False, indent=1)
 
 
+# ---------- idioma: español o inglés ----------
+LANG = {'v': 'es'}
+EN = {
+    # menú y ventanas
+    '¿En qué íbamos?': 'Where were we?', 'Hablar': 'Talk', 'Tus tareas': 'Your tasks', 'Plan de hoy': "Today's plan",
+    'Tu uso de Claude': 'Your Claude usage', 'Cuidarte': 'Taking care of you', 'Relajarme un rato': 'Relax for a bit',
+    'Enfoque de 25 min': '25-min focus', 'Parar el enfoque': 'Stop focus', 'No molestar 1 hora': 'Do not disturb for 1 hour',
+    'Volver a molestar': 'Back to normal', 'Lo que sé de ti': 'What I know about you',
+    'Abrir la carpeta del proyecto': 'Open the project folder', 'Tema': 'Theme', 'Ajustes': 'Settings',
+    'Iniciar con Windows': 'Start with Windows', 'Cerrar Claudecito': 'Close Claudecito', 'Cerrar': 'Close', 'Listo': 'Done',
+    'Haz clic en una opción para cambiarla': 'Click an option to change it',
+    'Cuánto se mueve': 'How much it moves', 'Trepar ventanas': 'Climb windows', 'Jugar con tu mouse': 'Play with your mouse',
+    'Cuánto habla': 'How much it talks', 'Sonidos': 'Sounds', 'Ropita': 'Outfit', 'Idioma / Language': 'Language / Idioma',
+    'Normal': 'Normal', 'Poco': 'A little', 'Mucho': 'A lot', 'Sí': 'Yes', 'No': 'No', 'Automática': 'Automatic',
+    'Automático': 'Automatic', 'Ninguna': 'None', 'Gorrito': 'Santa hat', 'Lentes': 'Sunglasses', 'Audífonos': 'Headphones',
+    'Claro': 'Light', 'Oscuro': 'Dark', 'Español': 'Español', 'English': 'English',
+    # estados
+    'Programando contigo': 'Coding with you', 'Chateando': 'Chatting', 'Bailando tu música': 'Dancing to your music',
+    'Comiendo palomitas': 'Eating popcorn', 'Pintando': 'Painting', 'Analizando datos': 'Analyzing data',
+    'Escribiendo': 'Writing', 'Leyendo contigo': 'Reading with you', 'Mirándote': 'Watching you', 'Paseando': 'Strolling',
+    'Sentadito': 'Sitting', 'Curioseando': 'Looking around', 'Estirándose': 'Stretching', 'Tomando cafecito': 'Having coffee',
+    'Feliz': 'Happy', 'Pensando con Claude': 'Thinking with Claude', 'Trepando como arañita': 'Climbing like a spider',
+    'Colgado de una ventana': 'Hanging on a window', 'Meditando contigo': 'Meditating with you', 'Saludándote': 'Waving at you',
+    'Aplaudiendo': 'Clapping', 'Saltando de alegría': 'Jumping for joy', 'Bostezando': 'Yawning', 'Sonrojado': 'Blushing',
+    'Dando vueltitas': 'Spinning', 'Asintiendo': 'Nodding', 'Durmiendo': 'Sleeping', 'Mareado': 'Dizzy',
+    'Disfrutando tus caricias': 'Enjoying your pets', 'Asustado': 'Startled', 'Persiguiendo tu mouse': 'Chasing your mouse',
+    'Mirando una mariposa': 'Watching a butterfly', 'Jugando con su pelota': 'Playing with its ball',
+    # lo que sabe de ti
+    'Te llamas': 'Your name', 'Tu cafecito': 'Your coffee', 'Música para trabajar': 'Music for work',
+    'Música que te relaja': 'Music that relaxes you', 'Tus series': 'Your series', 'Streamers y youtubers': 'Streamers and YouTubers',
+    'Tus películas': 'Your movies', 'Tu snack': 'Your snack', 'En tus descansos': 'On your breaks', 'Rindes más': 'You work best',
+    'Te anima': 'Cheers you up', 'Tu sueño': 'Your dream', 'Lo que más escuchas': 'What you play most',
+    'Lo que más ves en directo': 'What you watch live most', 'Lo que más ves': 'What you watch most',
+    'Todavía nada. ¡Cuéntame de ti!': 'Nothing yet. Tell me about you!', 'Pregúntame algo': 'Ask me something',
+    'Olvidar todo': 'Forget everything', 'Listo, lo olvidé todo. Empezamos de cero.': 'Done, I forgot everything. Fresh start.',
+    '¡Ya me contaste todo!': 'You already told me everything!', '¡Ya te conozco un montón!': 'I already know you so well!',
+    'Conociéndote': 'Getting to know you', 'Escribe tu respuesta': 'Type your answer', 'Ahora no': 'Not now',
+    '¡Va! Otro día me cuentas.': 'Okay! Tell me another day.', '¡Anotado! Ya te conozco un poquito más.': 'Noted! I know you a little better now.',
+    '¿Cómo te gusta que te llame?': 'What should I call you?', 'Tu nombre o apodo': 'Your name or nickname',
+    '¿Cómo te gusta el cafecito?': 'How do you like your coffee?', 'Por ejemplo: con leche y poquita azúcar': 'For example: with milk and a little sugar',
+    '¿Qué música te gusta para trabajar?': 'What music do you like to work to?', 'Un género, un artista o una playlist': 'A genre, an artist or a playlist',
+    '¿Qué serie te tiene enganchado ahora?': 'What series are you hooked on right now?', 'Una o varias, como quieras': 'One or several, as you like',
+    '¿Qué streamers o youtubers sigues?': 'Which streamers or YouTubers do you follow?',
+    'Sus nombres, para saber qué te gusta ver': 'Their names, so I know what you like to watch',
+    '¿Cuáles son tus películas favoritas?': 'What are your favorite movies?', 'Así te recomiendo cosas que te van a gustar': "So I can recommend things you'll like",
+    '¿Y qué música te relaja?': 'And what music relaxes you?', 'La pondré cuando necesitemos un respiro': "I'll play it when we need a break",
+    '¿Cuál es tu snack favorito?': "What's your favorite snack?", '¿Qué te gusta hacer en tus descansos?': 'What do you like to do on breaks?',
+    '¿A qué hora del día rindes más?': 'What time of day do you work best?', '¿Qué te anima cuando estás cansado?': 'What cheers you up when you are tired?',
+    '¿Qué sueño quieres cumplir con lo que creas?': 'What dream do you want to reach with what you build?',
+    '¡Buena elección! La tendré en cuenta.': "Good choice! I'll keep it in mind.", '¡Perfecto! La pondré cuando descansemos.': "Perfect! I'll play it on our breaks.",
+    'Lo vamos a lograr juntos.': "We'll make it happen together.", '¡Buenísima! Te aviso cuando toque un capítulo.': "Great one! I'll let you know when it's episode time.",
+    '¡Anotado! Ya sé a quién ver contigo.': 'Noted! Now I know who to watch with you.', '¡Qué buen gusto! Te recomendaré cosas parecidas.': "Great taste! I'll recommend similar things.",
+    # Claude y permisos
+    'Claude te pide permiso': 'Claude needs your permission', 'Apruébalo o recházalo en Claude Code.': 'Approve or deny it in Claude Code.',
+    'Ir a Claude Code': 'Go to Claude Code', 'Sabe en qué estás trabajando': 'Knows what you are working on',
+    'Escríbele a Claudecito': 'Write to Claudecito', '¡Commit! 🎉': 'Commit! 🎉', 'Tests en verde ✓': 'Tests are green ✓',
+    'Tests en rojo. Lo sacamos juntos 💪': "Tests are red. We'll fix it together 💪", '¡Ay, me da cosquillas!': 'Hey, that tickles!',
+    '¡Hola! ¿Me das una tarea? Clic derecho.': 'Hi! Want to give me a task? Right-click.', 'Me alegra acompañarte.': 'Happy to keep you company.',
+    '¡Aquí estoy! Dame una tarea con clic derecho.': "I'm here! Give me a task with a right-click.",
+    'Ahora no pude hablar con Claude. Revisemos mi conexión.': "I couldn't talk to Claude just now. Let's check my connection.",
+    '¿Qué necesitas? Te recuerdo en qué íbamos, te ayudo con un error o te doy ánimos.': 'What do you need? I can remind you where we were, help with an error or cheer you on.',
+    # uso
+    'Sesión actual': 'Current session', 'Esta semana': 'This week', 'Qué está gastando tu uso': 'What is using up your usage',
+    'Últimas 24 h': 'Last 24 h', 'Últimos 7 días': 'Last 7 days', 'Te aviso si pasas el 80%.': "I'll warn you if you pass 80%.",
+    '24 h': '24 h', '7 días': '7 days', 'Guarda lo importante y deja lo pesado para después.': 'Save what matters and leave heavy work for later.',
+    'Vamos bien, solo para que lo sepas.': 'All good, just so you know.',
+    'Ahora no pude ver tu uso. Revisa que Claude Code tenga tu sesión abierta.': "I couldn't see your usage. Check that Claude Code is signed in.",
+    'Conversaciones largas: empieza de cero al cambiar de tarea (/clear)': 'Long conversations: start fresh when you switch tasks (/clear)',
+    'Mucho contexto cargado: mira qué lo llena (/context)': 'Lots of context loaded: see what fills it (/context)',
+    # cuidarte
+    'Un respiro': 'A breather', 'Algo que me guste': 'Something I like', 'Meditar': 'Meditate', 'Meditar 5 min': 'Meditate 5 min',
+    'Una idea para ti': 'An idea for you', 'Buen trabajo hoy': 'Good work today', 'Sí, propónme algo': 'Yes, suggest something',
+    '¿Te propongo un plan para la noche con lo que te gusta?': 'Want me to suggest an evening plan with things you like?',
+    'Una peli, un capítulo, un directo o algo distinto.': 'A movie, an episode, a stream or something different.',
+    'Hagamos una pausa. ¿Te propongo algo de lo que te gusta, ponemos música o meditamos 5 minutos?': 'Let’s take a break. Should I suggest something you like, play music or meditate for 5 minutes?',
+    '¿Y si meditamos 5 minutos? Nos ayudará a pensar mucho mejor a los dos.': 'How about 5 minutes of meditation? It will help us both think better.',
+    'Hagamos una pausa juntos. ¿Música o meditamos 5 minutos?': "Let's take a break together. Music or 5 minutes of meditation?",
+    '¡A relajarnos juntos!': "Let's relax together!", 'Respira conmigo, sigue el círculo.': 'Breathe with me, follow the circle.',
+    '¿Mejor? Ahora sí, con la mente clara.': 'Better? Now with a clear mind.', '¿Una caminata corta?': 'A short walk?',
+    'Cafecito': 'Coffee', '¡Sí, porfa!': 'Yes, please!', '25 minutos de enfoque. ¡A darle!': '25 minutes of focus. Let’s go!',
+    '¡Pomodoro listo! Descansa 5 minutos.': 'Pomodoro done! Rest for 5 minutes.', 'Inhala': 'Breathe in', 'Sostén': 'Hold', 'Exhala': 'Breathe out',
+    # tareas y plan
+    'Agrega una tarea': 'Add a task', 'Todo listo. Agrega una tarea abajo.': 'All done. Add a task below.',
+    '¡Bien hecho!': 'Well done!', '¡Una menos!': 'One down!', '¡Eres una máquina!': 'You are a machine!',
+    '¿En qué trabajaremos hoy?': 'What will we work on today?', '¿Qué tienes preparado para hoy?': 'What do you have planned for today?',
+    '¡Me encanta ese plan! Vamos con todo.': 'I love that plan! Let’s go for it.', '¡Va! Aquí estoy si me necesitas.': "Okay! I'm here if you need me.",
+    '¡Hola! Soy Claudecito': "Hi! I'm Claudecito", '¡A programar!': "Let's code!", 'No encuentro la carpeta del proyecto.': "I can't find the project folder.",
+    'Ya no apareceré al encender la PC.': "I won't show up when you turn on your PC.", 'Listo, apareceré al encender la PC.': "Done, I'll show up when you turn on your PC.",
+    'Te veo saltando de ventana en ventana.': 'I see you jumping from window to window.', 'Oye… ¿volvemos a lo nuestro?': 'Hey… back to our thing?',
+    '¡Volví! Te hago compañía otra vez.': "I'm back! Keeping you company again.", 'Shh… no te molesto por 1 hora.': "Shh… I won't bother you for 1 hour.",
+    '¡Logro!': 'Achievement!',
+    # conexión
+    'Mi conexión con Claude': 'My connection to Claude', 'Reconectar ahora': 'Reconnect now',
+    'Toma un minuto: se abre una ventana para iniciar sesión.': 'It takes a minute: a sign-in window opens.',
+    'No encontré Claude Code para reconectar.': "I couldn't find Claude Code to reconnect.",
+    'Sigue los pasos en la ventana que se abrió. Vuelvo a mirar en 2 minutos.': "Follow the steps in the window that opened. I'll check again in 2 minutes.",
+    'Se cerró mi conexión con Claude: sin ella no puedo saludarte ni darte ánimos con IA.': "My connection to Claude closed: without it I can't greet you or cheer you on with AI.",
+    # instalador
+    'Claudecito ya está contigo': 'Claudecito is with you', 'Claudecito se despidió': 'Claudecito said goodbye',
+    'Abre una sesión nueva de Claude Code para que te acompañe.': 'Open a new Claude Code session so it can keep you company.',
+    'Lo que aprendió de ti queda guardado por si vuelves.': 'What it learned about you stays saved in case you come back.',
+    'Te avisa cuando Claude termina o te necesita': 'It lets you know when Claude finishes or needs you',
+    'Ya no recibe avisos de Claude Code': 'It no longer gets notices from Claude Code', 'Aparecerá al encender la PC': 'It will show up when you turn on your PC',
+    'Ya no aparecerá al encender la PC': 'It will no longer show up when you turn on your PC',
+    'No pude conectar los avisos de Claude Code. Claudecito funciona igual.': "I couldn't connect Claude Code notices. Claudecito still works.",
+    'Vas muy bien. ¡Sigue así!': "You're doing great. Keep it up!", 'Paso a paso, lo estamos logrando.': "Step by step, we're getting there.",
+    'Hecho es mejor que perfecto.': 'Done is better than perfect.', '¡Qué buen ritmo llevas!': "What a great pace!",
+    'Toma agüita y seguimos.': "Drink some water and let's keep going.", 'Esto va a quedar genial.': 'This is going to turn out great.',
+    'Actualizando…': 'Updating…', 'Inhala…': 'Breathe in…', 'Exhala…': 'Breathe out…', 'Sostén…': 'Hold…', 'Pensando…': 'Thinking…',
+    'buscar en internet': 'search the web', 'pedir ayuda a otro agente': 'ask another agent for help', 'música': 'music',
+}
+# Frases que cambian (llevan nombres, números o lo que hace Claude): se traducen por partes, en orden
+EN_PATTERNS = [(re.compile(a), b) for a, b in [
+    (r'^Claude está ', 'Claude is '), (r'^¡Claude terminó! ✓', 'Claude is done! ✓'), (r'^Claude te necesita 👋', 'Claude needs you 👋'),
+    (r'^Quiere ', 'It wants to '), (r'\beditando\b', 'editing'), (r'\bleyendo en el navegador\b', 'reading in the browser'),
+    (r'\bleyendo\b', 'reading'), (r'\bcorriendo los tests\b', 'running the tests'), (r'\bbuscando en internet\b', 'searching the web'),
+    (r'\bbuscando en el código\b', 'searching the code'), (r'\busando la terminal\b', 'using the terminal'),
+    (r'\busando una conexión\b', 'using a connection'), (r'\busando\b', 'using'), (r'\bhaciendo un commit\b', 'making a commit'),
+    (r'\bordenando sus pendientes\b', 'organizing its to-dos'), (r'\bpidiendo ayuda a otro agente\b', 'asking another agent for help'),
+    (r'\bun archivo\b', 'a file'), (r'\bcorrer un comando\b', 'run a command'), (r'\babrir una página\b', 'open a page'),
+    (r'\beditar\b', 'edit'), (r'\bescribir\b', 'write'), (r'\bleer\b', 'read'), (r'\busar una herramienta\b', 'use a tool'),
+    (r'\btrabajando\b', 'working'), (r'\bprogramando\b', 'coding'), (r'\bescuchando música\b', 'listening to music'),
+    (r'\bviendo videos\b', 'watching videos'), (r'\bdiseñando\b', 'designing'), (r'\btrabajando con datos\b', 'working with data'),
+    (r'\bescribiendo\b', 'writing'), (r'\bchateando\b', 'chatting'),
+    (r'^Vas en (\d+)% de ', r"You're at \1% of "), (r'sesión actual', 'the current session'), (r'esta semana', 'this week'),
+    (r'; se reinicia ', '; resets '), (r'\bse reinicia\b', 'resets'), (r'^Lo siguiente: ', 'Next: '),
+    (r'^Quedan (\d+) min de enfoque\.', r'\1 min of focus left.'), (r'^Estamos creando: ', "We're building: "),
+    (r'^¡Aquí estoy, (.+)!$', r"I'm here, \1!"), (r'^La última vez estábamos en: ', 'Last time we were on: '),
+    (r'^¡(\d+) commits hoy! Qué día tan productivo\.', r'\1 commits today! What a productive day.'),
+    (r'^¡(\d+) días seguidos creando con Claude!', r'\1 days in a row building with Claude!'),
+    (r'^¿Seguimos con (.+)\? Vas por el (.+)\.$', r'Shall we continue with \1? You are on \2.'),
+    (r'^¿Un capítulo de (.+)\?$', r'An episode of \1?'), (r'^¿Vemos qué hace (.+)\?$', r"Shall we see what \1 is up to?"),
+    (r'^¿Y si pones (.+) y caminas un ratito\?$', r'How about playing \1 and taking a short walk?'),
+    (r'^¿Qué tal si ponemos un poquito de (.+) y nos relajamos juntos\?$', r'How about a little \1 while we relax together?'),
+    (r'^Poner ', 'Play '), (r'\bcapítulo (\d+)', r'episode \1'), (r'\bT(\d+) E(\d+)', r'S\1 E\2'),
+    (r'^¿Quieres un cafecito (.*)\? Te lo preparo\.$', r"Want a coffee \1? I'll make it."),
+    (r'^Aquí tienes tu café (.*)\. ¡Disfrútalo!$', r'Here is your coffee \1. Enjoy!'),
+    (r'^Mi conexión con Claude vence (.+)\. Si se cierra, me quedo sin IA\.$', r'My connection to Claude expires \1. If it closes, I lose AI.'),
+    (r'^(.+): llevas (\d+)% de tu uso de Claude\.', r"\1: you've used \2% of your Claude usage."),
+    (r'(\d+) tareas? en tu lista', r'\1 task(s) on your list'), (r'^¡Encantado, (.+)!$', r'Nice to meet you, \1!'),
+    (r'^¡Anotado! Café (.+), como te gusta\.$', r'Noted! Coffee \1, just how you like it.'), (r'^¡Mmm, (.+)! Qué rico\.$', r'Mmm, \1! Yummy.'),
+    (r'(\d+) pedidos · (\d+) sesiones · aproximado, solo en esta PC', r'\1 requests · \2 sessions · approximate, this PC only'),
+    (r'^Habilidades: ', 'Skills: '), (r'^Conexiones: ', 'Connections: '), (r'(\S+) siempre encendido: apágalo si no lo usas', r"\1 always on: turn it off if you don't use it"),
+    (r'\bhoy a las?\b', 'today at'), (r'\bmañana a las?\b', 'tomorrow at'), (r'\bel lunes a las?\b', 'Monday at'),
+    (r'\bel martes a las?\b', 'Tuesday at'), (r'\bel miércoles a las?\b', 'Wednesday at'), (r'\bel jueves a las?\b', 'Thursday at'),
+    (r'\bel viernes a las?\b', 'Friday at'), (r'\bel sábado a las?\b', 'Saturday at'), (r'\bel domingo a las?\b', 'Sunday at'),
+    (r'\bel (\d+) de (\w+) a las?\b', r'\2 \1 at'), (r' a\. m\.', ' a.m.'), (r' p\. m\.', ' p.m.'),
+    (r'(\d+ h(?: \d+ min)?) de (\d+) h', r'\1 of \2 h'), (r'\bdía (\d+) de (\d+)', r'day \1 of \2'),
+    (r'^Esta semana \(solo (.+)\)', r'This week (\1 only)'), (r'\bDía (\d+) de (\d+)', r'Day \1 of \2'),
+    (r'^¡Buenos días', 'Good morning'), (r'^¡Buenas tardes', 'Good afternoon'), (r'^¡Buenas noches', 'Good evening'),
+    (r'^¡Volviste! Retomemos', "You're back! Let's pick up"), (r'^Respira conmigo', 'Breathe with me'),
+]]
+
+def ui_language():
+    """'en' o 'es': lo que elegiste en Ajustes, o el idioma de tu Windows."""
+    try:
+        with open(DATA, encoding='utf-8') as fh:
+            pick = json.load(fh).get('settings', {}).get('lang', 'Automático')
+    except (OSError, ValueError):
+        pick = 'Automático'
+    if pick in ('Español', 'English'):
+        return 'en' if pick == 'English' else 'es'
+    try:                                                    # 0x0a = español
+        return 'es' if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff == 0x0a else 'en'
+    except (AttributeError, OSError):
+        return 'es'
+
+def tr(s):
+    """El texto en el idioma elegido. shortcut: frases nuevas sin traducir salen en español; agrégalas a EN."""
+    if LANG['v'] != 'en' or not isinstance(s, str) or not s:
+        return s
+    if s in EN:
+        return EN[s]
+    lines = []
+    for line in s.split('\n'):
+        if line in EN:
+            lines.append(EN[line]); continue
+        for pat, rep in EN_PATTERNS:
+            line = pat.sub(rep, line)
+        lines.append(line)
+    return '\n'.join(lines)
+
+class _Label(tk.Label):                                     # cada texto de sus ventanas pasa por tr()
+    def __init__(self, master=None, cnf={}, **kw):
+        if 'text' in kw:
+            kw['text'] = tr(kw['text'])
+        super().__init__(master, cnf, **kw)
+
+    def configure(self, cnf=None, **kw):
+        if 'text' in kw:
+            kw['text'] = tr(kw['text'])
+        return super().configure(cnf, **kw)
+    config = configure
+
+_create_text = tk.Canvas.create_text
+def _canvas_text(self, *args, **kw):
+    if 'text' in kw:
+        kw['text'] = tr(kw['text'])
+    return _create_text(self, *args, **kw)
+tk.Label, tk.Canvas.create_text = _Label, _canvas_text
+
+
 # ---------- la mascota ----------
 class Claudecito:
     def __init__(self):
         self.data = load()
+        LANG['v'] = ui_language()
         self.root = r = tk.Tk()
         r.title('Claudecito')
         self.w, self.h = COLS * S, ROWS * S
@@ -814,6 +1094,7 @@ class Claudecito:
         self.heart_until, self.clicks = 0, []
         self.mouse, self.strokes, self.last_startle = (0, 0), [], 0
         self.queued = self.perm_queued = None              # lo que espera a que cierres su ventana
+        self.quiet_until, self.hidden, self.stand_hwnd = 0, False, None
         self.playing, self.last_music_check = None, 0       # canción que suena ahora
         self.last_question = time.time() - ASK_EVERY + 20 * 60   # primera pregunta a los 20 min
         self.claude_busy = False
@@ -1093,6 +1374,8 @@ class Claudecito:
             for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
                 fp(col + dx, G - 1 + dy - (1 if (t // 6) % 3 == 0 else 0), ORANGE if (dx + dy + spin) % 2 else 'white')
 
+        self.draw_outfit(pp, st)
+
         if t < self.heart_until:                                # corazoncito que sube
             hy0 = max(0, top + 8 - (50 - (self.heart_until - t)) * 0.6)   # sube desde su cabeza
             for y, row in enumerate(HEART):
@@ -1116,6 +1399,35 @@ class Claudecito:
             c.create_rectangle(x1, top - 8, x2, top - 4, width=0, fill='#f3d9cc')
             c.create_rectangle(x1, top - 8, x1 + (x2 - x1) * left, top - 4, width=0, fill='#e5534b')
 
+    def draw_outfit(self, pp, st):
+        """Ropita: gorrito en diciembre, audífonos con tu música, o lo que elijas en Ajustes."""
+        o = self.opt('outfit')
+        if o == 'Automática':
+            o = ('Gorrito' if datetime.date.today().month == 12 else
+                 'Audífonos' if self.playing or st == 'music' else 'Ninguna')
+        if self.sleeping and o == 'Lentes':
+            return
+        if o == 'Gorrito':                                      # gorrito navideño
+            for y, (a, b) in enumerate(((11, 13), (8, 13), (5, 12))):   # cono que se dobla hacia un lado
+                for x in range(a, b + 1):
+                    pp(x, y - 4, '#d9363e' if x > a else '#b02a31')
+            for x in range(3, 15):                              # borde blanco
+                pp(x, -1, '#ece6da')
+            pp(14, -5, '#ece6da'); pp(15, -5, '#ece6da'); pp(14, -4, '#ece6da')   # pompón
+        elif o == 'Audífonos':
+            for x in range(4, 14):
+                pp(x, -1, '#2b2f38')
+            pp(3, 0, '#2b2f38'); pp(14, 0, '#2b2f38')
+            for y in (1, 2, 3):
+                pp(2, y, '#2b2f38'); pp(15, y, '#2b2f38')
+            pp(2, 2, ORANGE); pp(15, 2, ORANGE)
+        elif o == 'Lentes':
+            for x in (4, 5, 6, 11, 12, 13):
+                pp(x, 2, '#1f1a17'); pp(x, 3, '#1f1a17')
+            for x in (7, 8, 9, 10):
+                pp(x, 2, '#1f1a17')
+            pp(5, 2, '#6b7280'); pp(12, 2, '#6b7280')           # brillito
+
     @staticmethod
     def code_line():
         indent = random.choice((0, 0, 1, 2))
@@ -1123,6 +1435,7 @@ class Claudecito:
 
     def place(self):
         self.root.geometry(f'{self.w}x{self.h}+{int(self.x)}+{int(self.y)}')
+        m = self.mon()
         if self.pop and getattr(self.pop, 'tail', None) and self.pop.at != (self.x, self.y):
             try:
                 self.place_popup(self.pop)
@@ -1130,17 +1443,17 @@ class Claudecito:
                 pass
         if self.perm_win:
             pw, ph = self.perm_win.winfo_reqwidth(), self.perm_win.winfo_reqheight()
-            self.perm_win.geometry(f'+{min(max(0, int(self.x + self.w / 2 - pw / 2)), self.root.winfo_screenwidth() - pw)}'
+            self.perm_win.geometry(f'+{min(max(m.left, int(self.x + self.w / 2 - pw / 2)), m.right - pw)}'
                                    f'+{max(0, int(self.y + (ROWS - 12) * S - ph))}')
         if self.tag:
             tw, th = self.tag.winfo_reqwidth(), self.tag.winfo_reqheight()
             lift = 26 if self.pending else 0                    # no tapa el globito de "tengo algo que decirte"
-            self.tag.geometry(f'+{min(max(0, int(self.x + self.w / 2 - tw / 2)), self.root.winfo_screenwidth() - tw)}'
+            self.tag.geometry(f'+{min(max(m.left, int(self.x + self.w / 2 - tw / 2)), m.right - tw)}'
                               f'+{max(0, int(self.y + (ROWS - 12) * S - th - 4 - lift))}')
         if self.bubble:
             bw, bh = self.bubble.winfo_reqwidth(), self.bubble.winfo_reqheight()
             cx = self.x + self.w / 2
-            bx = min(max(0, int(cx - bw / 2)), self.root.winfo_screenwidth() - bw)
+            bx = min(max(m.left, int(cx - bw / 2)), m.right - bw)
             self.bubble.geometry(f'+{bx}+{max(0, int(self.y + (ROWS - 12) * S - bh))}')
             tail = getattr(self.bubble, 'tail', None)
             if tail:                                            # el piquito siempre lo señala, aunque el globo choque con el borde
@@ -1151,16 +1464,22 @@ class Claudecito:
 
     # ---------- física: camina sobre la barra de tareas y encima de tus ventanas ----------
     def floor(self):
-        return work_area().bottom - self.h + S                  # la fila de sombra queda bajo sus pies
+        return self.mon().bottom - self.h + S                   # la fila de sombra queda bajo sus pies
 
     def ground(self):
         g = self.floor()
         fg = foreground_rect()
         if fg != 'mine':
             self.perch = fg
-        p = self.perch
-        if p and p.left < self.x + self.w / 2 < p.right and self.y + self.h - S <= p.top + 2:
+        p, cx = self.perch, self.x + self.w / 2
+        if p and p.left < cx < p.right and self.y + self.h - S <= p.top + 2:
             g = min(g, p.top - self.h + S)
+        if self.stand_hwnd:                                     # está encima de una ventana a la que trepó
+            r = window_rect(self.stand_hwnd)
+            if r and r.left < cx < r.right and self.y + self.h - S <= r.top + 2:
+                g = min(g, r.top - self.h + S)
+            else:
+                self.stand_hwnd = None                          # se bajó o la ventana se fue: cae
         return g
 
     def on_ground(self):
@@ -1189,9 +1508,9 @@ class Claudecito:
                 self.y, self.vy = g, 0
                 self.startle_check()
                 self.think()
-            sw = self.root.winfo_screenwidth()
-            if not 0 <= self.x <= sw - self.w:                  # rebota en los bordes
-                self.x = min(max(self.x, 0), sw - self.w)
+            left, right = virtual_screen()                      # todos tus monitores
+            if not left <= self.x <= right - self.w:            # rebota en los bordes
+                self.x = min(max(self.x, left), right - self.w)
                 self.dir, self.vx = -self.dir, -self.vx
             self.place()
         if (self.queued or self.perm_queued) and self.t % 10 == 0:
@@ -1215,6 +1534,10 @@ class Claudecito:
         """Elige qué hacer: a veces lo mismo que tú, a veces lo que quiera."""
         if self.sleeping:
             return
+        if time.time() < self.quiet_until:                      # no molestar: sentadito y quieto
+            if self.state != 'sit':
+                self.start('sit', 999999)
+            return
         if self.perm_win or self.pop:                           # se queda quieto mientras te muestra algo
             if self.t >= self.state_until:
                 self.start(random.choice(('wave', 'idle', 'idle')) if self.perm_win else 'idle', 40)
@@ -1225,7 +1548,7 @@ class Claudecito:
                 opts['yawn'] = 1.5                              # de noche bosteza más
             mx, my = cursor_pos()
             if abs(mx - self.x - self.w / 2) < 500 and abs(my - self.y) < 300:
-                opts['chase'] = 1.2                             # tu mouse anda cerca: va a verlo
+                opts['chase'] = 1.2 if self.opt('chase') == 'Sí' else 0   # tu mouse anda cerca: va a verlo
             opts['ball'] = 0.6
             act = self.activity or ('code' if self.pomo_end else None)
             if act:
@@ -1234,7 +1557,11 @@ class Claudecito:
                 opts['music'] = 3                               # suena tu música: le dan ganas de bailar
             plan = self.climb_plan()
             if plan:                                            # hay una pared a la que trepar
-                opts['climb'] = 2.5
+                opts['climb'] = 2.5 if self.opt('climb') == 'Sí' else 0
+            k = {'Poco': 0.35, 'Mucho': 1.8}.get(self.opt('move'), 1)   # cuánto se mueve
+            for m in ('walk', 'climb', 'ball', 'chase', 'butterfly'):
+                if m in opts:
+                    opts[m] *= k
             st = random.choices(list(opts), list(opts.values()))[0]
             self.dir = random.choice((-1, 1))
             self.start(st, random.randint(200, 600) if st in WORK else 600 if st == 'climb'
@@ -1266,7 +1593,7 @@ class Claudecito:
         speed = abs(mx - self.mouse[0]) + abs(my - self.mouse[1])
         self.mouse = (mx, my)
         near = abs(mx - self.x - self.w / 2) < 110 and abs(my - self.y - self.h / 2) < 90
-        if (speed > 120 and near and time.time() - self.last_startle > 20 and not self.sleeping
+        if (speed > 120 and near and time.time() - self.last_startle > 20 and not self.sleeping and self.opt('chase') == 'Sí'
                 and self.state in ('idle', 'walk', 'sit', 'look', 'chase', 'ball')):
             self.last_startle = time.time()
             self.start('startle', 24)
@@ -1292,27 +1619,33 @@ class Claudecito:
             self.heart_until = self.t + 50
 
     def climb_plan(self):
-        """Adónde trepar como arañita: un costado de tu ventana o el borde de la pantalla. None si no hay dónde."""
-        sw, wa, cx = self.root.winfo_screenwidth(), work_area(), self.x + self.w / 2
-        p, floor = self.perch, self.floor()
+        """Adónde trepar como arañita: un costado de cualquier ventana que se vea, o el borde de la pantalla."""
+        wa, cx, floor = self.mon(), self.x + self.w / 2, self.floor()
         on_floor = abs(self.y - floor) <= 2
+        stand = window_rect(self.stand_hwnd)
+        p, hwnd = (stand, self.stand_hwnd) if stand else (self.perch, user32.GetForegroundWindow())
         on_top = p and abs(self.y - (p.top - self.h + S)) <= 2 and p.left < cx < p.right
-        walls = []                                              # (x donde se pega, hacia dónde mira, cima, es ventana)
-        if p and p.top >= 120 and (on_floor or on_top):
+        walls = []                                              # (x donde se pega, hacia dónde mira, cima, ventana)
+        wins = [(hwnd, p)] if on_top else [(h, r) for h, r in visible_windows() if abs(cx - (r.left + r.right) / 2) < 900] if on_floor else []
+        for h, r in wins:
+            if r.top < wa.top + 120 or r.top > floor:
+                continue
             for sd in (-1, 1):                                  # por fuera de la ventana, mirando a la pared
-                tx = (p.left if sd < 0 else p.right) + sd * 8 * S - self.w / 2
-                if 0 <= tx <= sw - self.w:
-                    walls.append((tx, -sd, p.top - self.h + S, True))
-        if on_floor:                                            # los bordes de la pantalla
-            walls += [(-3 * S, -1, wa.top + self.h, False), (sw - self.w + 3 * S, 1, wa.top + self.h, False)]
+                tx = (r.left if sd < 0 else r.right) + sd * 8 * S - self.w / 2
+                if wa.left <= tx <= wa.right - self.w:
+                    walls.append((tx, -sd, r.top - self.h + S, (h, r)))
+        if on_floor:                                            # los bordes del monitor
+            walls += [(wa.left - 3 * S, -1, wa.top + self.h, None), (wa.right - self.w + 3 * S, 1, wa.top + self.h, None)]
         if not walls:
             return None
         tx, face, top, win = random.choices(walls, [1 / (60 + abs(cx - w[0])) for w in walls])[0]   # mejor lo cercano
         hi, lo = top + self.h * 0.6, floor - self.h * 0.6
+        plan = dict(x=tx, face=face, top=top, win=bool(win), hwnd=win and win[0], rect=win and win[1])
         if on_top:                                              # está encima: baja por el costado
-            return dict(x=tx, face=face, top=top, win=win, goal=random.uniform(hi, lo), rect=p)
-        goal = top if win and random.random() < 0.3 else random.uniform(hi, lo) if lo > hi else top
-        return dict(x=tx, face=face, top=top, win=win, goal=goal, rect=p if win else None)
+            plan['goal'] = random.uniform(hi, lo) if lo > hi else floor
+        else:
+            plan['goal'] = top if win and random.random() < 0.3 else random.uniform(hi, lo) if lo > hi else top
+        return plan
 
     def climb_step(self):
         """Camina hasta la pared, trepa como arañita, se queda pegado un rato y decide: más arriba, abajo o salta."""
@@ -1320,7 +1653,7 @@ class Claudecito:
         fg = foreground_rect()
         if fg != 'mine':
             self.perch = fg
-        p = self.perch
+        p = c and c['hwnd'] and window_rect(c['hwnd'])
         moved = c and c['rect'] and (not p or abs(p.left - c['rect'].left) + abs(p.top - c['rect'].top)
                                        + abs(p.right - c['rect'].right) > 6)
         if not c or moved or self.t >= self.state_until + 3000:  # la ventana se movió o se fue: se suelta y cae
@@ -1359,6 +1692,7 @@ class Claudecito:
             return
         if c['goal'] == c['top'] and c['win']:                  # llegó arriba: se sube encima
             self.x -= -c['face'] * 14 * S
+            self.stand_hwnd = c['hwnd']
             self.cl = None
             self.start('happy', 25)
         elif c['goal'] >= floor - 1:                            # llegó al piso
@@ -1480,9 +1814,14 @@ class Claudecito:
                  ('\uE708', 'Relajarme un rato', '', self.offer_relax),
                  ('\uE916', 'Parar el enfoque' if left else 'Enfoque de 25 min', f'{left} min' if left else '', self.toggle_pomodoro),
                  None,
+                 ('\uE708' if self.quiet_until > time.time() else '\uE7ED',
+                  'Volver a molestar' if self.quiet_until > time.time() else 'No molestar 1 hora',
+                  f'{int((self.quiet_until - time.time()) // 60) + 1} min' if self.quiet_until > time.time() else '', self.toggle_quiet),
+                 None,
                  ('\uE77B', 'Lo que sé de ti', '', self.about_you_window),
                  ('\uE8B7', 'Abrir la carpeta del proyecto', '', self.open_project),
                  ('\uE790', 'Tema', THEME_NAMES[self.data.get('theme', 'auto')], self.cycle_theme),
+                 ('\uE713', 'Ajustes', '', self.settings_window),
                  ('\uE73A' if startup_on else '\uE739', 'Iniciar con Windows', '', self.toggle_startup),
                  None,
                  ('\uE711', 'Cerrar Claudecito', '', self.root.destroy)]
@@ -1515,9 +1854,12 @@ class Claudecito:
         """Le habla: globito corto que se escribe letra a letra, aparece suave y se va solo."""
         if self.perm_win:                                       # el permiso de Claude va primero
             return
-        if self.pop_open():                                     # no tapa la ventana que abriste: te lo dice al cerrarla
+        if self.pop_open() or self.hidden:                      # no tapa tu ventana ni tu juego: te lo dice después
             self.queued = (text, secs, title, time.time())
             return
+        if time.time() < self.quiet_until:                      # modo no molestar
+            return
+        text, title = tr(text), tr(title)
         self.pending = None
         self.wave_until = self.t + 40
         if self.bubble:
@@ -1563,6 +1905,96 @@ class Claudecito:
         secs = secs or min(9, 3 + len(text) / 20)              # más texto, un poco más de tiempo
         self.root.after(int(secs * 1000 + len(text) * 8), lambda: self.hush(b))
 
+    def opt(self, key):
+        return self.data.get('settings', {}).get(key) or next(o for k, _, o in SETTINGS if k == key)[0]
+
+    def quiet(self):
+        return time.time() < self.quiet_until or self.hidden
+
+    def mon(self):
+        """El área útil del monitor donde está él (sin la barra de tareas)."""
+        return monitor_info(self.x + self.w / 2, self.y + self.h / 2).rcWork
+
+    def chime(self):
+        """Un sonidito suave, solo si lo activaste en Ajustes."""
+        if self.opt('sounds') == 'Sí':
+            try:
+                import winsound
+                winsound.PlaySound('SystemAsterisk', winsound.SND_ALIAS | winsound.SND_ASYNC)
+            except (ImportError, RuntimeError):
+                pass
+
+    def toggle_quiet(self):
+        if self.quiet_until > time.time():
+            self.quiet_until = 0
+            self.say('¡Volví! Te hago compañía otra vez.', 3)
+        else:
+            self.say('Shh… no te molesto por 1 hora.', 3)
+            self.quiet_until = time.time() + 60 * 60
+            self.start('sit', 999999)
+
+    def settings_window(self):
+        self.close_pop()
+        win = self.pop = popup(self.root)
+        win.configure(highlightthickness=1, highlightbackground=LINE)
+        spark_header(win, 'Ajustes', 'Haz clic en una opción para cambiarla')
+        tk.Frame(win, bg=SURFACE, height=6).pack()
+        for key, name, options in SETTINGS:
+            row = tk.Frame(win, bg=SURFACE, cursor='hand2'); row.pack(fill='x', padx=6)
+            ws = [tk.Label(row, text=name, bg=SURFACE, fg=INK, font=(SANS, 10), anchor='w'),
+                  tk.Label(row, text=self.opt(key), bg=SURFACE, fg=SOFT, font=(SANS, 10))]
+            ws[0].pack(side='left', fill='x', expand=True, padx=(12, 10), pady=7); ws[1].pack(side='right', padx=(0, 12))
+
+            def change(_, key=key, options=options):
+                cur = options.index(self.opt(key))
+                self.data.setdefault('settings', {})[key] = options[(cur + 1) % len(options)]
+                save(self.data)
+                LANG['v'] = ui_language()
+                self.settings_window()                          # se vuelve a dibujar con el cambio
+                if key == 'sounds':
+                    self.chime()
+            for wdg in [row] + ws:
+                wdg.bind('<Enter>', lambda _, ws=[row] + ws: [x.config(bg=HOVER) for x in ws])
+                wdg.bind('<Leave>', lambda _, ws=[row] + ws: [x.config(bg=SURFACE) for x in ws])
+                wdg.bind('<Button-1>', change)
+        row = tk.Frame(win, bg=SURFACE); row.pack(fill='x', padx=16, pady=(12, 14))
+        pill(row, 'Listo', self.close_pop, 'primary').pack(side='right')
+        tk.Frame(win, bg=SURFACE, width=300).pack()
+        win.bind('<Escape>', lambda _: self.close_pop())
+        self.place_popup(win)
+        win.focus_force()
+
+    def achievement(self, text):
+        """Un logro: aplaude, corazón y un globito de festejo."""
+        self.start('clap', 50); self.heart_until = self.t + 60
+        self.chime()
+        self.say(text, 5, title='¡Logro!')
+
+    def count_commit(self):
+        st = self.data.setdefault('stats', {})
+        if st.get('date') != today():
+            st.update(date=today(), commits=0)
+        st['commits'] += 1
+        save(self.data)
+        if st['commits'] in (5, 10, 20):
+            self.achievement(f'¡{st["commits"]} commits hoy! Qué día tan productivo.')
+            return True
+        return False
+
+    def count_day(self):
+        """Días seguidos programando con Claude: festeja a los 3, 7, 14 y 30."""
+        st = self.data.setdefault('stats', {})
+        days = st.setdefault('days', [])
+        if today() in days:
+            return
+        days.append(today()); del days[:-60]
+        streak, d = 0, datetime.date.today()
+        while d.isoformat() in days:
+            streak, d = streak + 1, d - datetime.timedelta(days=1)
+        save(self.data)
+        if streak in (3, 7, 14, 30):
+            self.achievement(f'¡{streak} días seguidos creando con Claude!')
+
     def pop_open(self):
         try:
             return bool(self.pop) and bool(self.pop.winfo_exists())
@@ -1571,7 +2003,7 @@ class Claudecito:
 
     def flush_queue(self):
         """Al cerrar su ventana: primero el permiso de Claude, después lo que te iba a decir."""
-        if self.pop_open():
+        if self.pop_open() or self.hidden:
             return
         if self.perm_queued:
             ev, where = self.perm_queued
@@ -1632,6 +2064,16 @@ class Claudecito:
     # ---------- vigila la PC cada segundo ----------
     def watch(self):
         now = time.time()
+        full = fullscreen_now()
+        if full != self.hidden:                                 # juego, video o presentación: se esconde
+            self.hidden = full
+            wins = [w for w in (self.root, self.perm_win, self.tag, self.bubble) if w]
+            for w in wins:
+                w.withdraw() if full else w.deiconify()
+            if full:
+                self.close_pop()
+            else:
+                self.flush_queue()
         try:
             idle, title_raw = idle_seconds(), active_title()
         except OSError:
@@ -1659,6 +2101,8 @@ class Claudecito:
                     self.data['music'] = (music + [track])[-60:]; save(self.data)
             self.playing = track
             seen = watching_from_title(title_raw)
+            if seen and seen[2]:                                # recuerda en qué capítulo vas
+                self.data.setdefault('episodes', {})[seen[1]] = seen[2]; save(self.data)
             if seen:
                 lst = self.data.setdefault('seen', {}).setdefault(seen[0], [])
                 if seen[1] not in lst[-1:]:
@@ -1750,13 +2194,16 @@ class Claudecito:
                 self.claude_busy, self.doing, self.doing_t = True, ev.get('what', ''), time.time()
             elif e == 'perm':
                 self.perm_t = ev['t']
+                self.chime()
                 self.permission(ev, where)
             elif e == 'busy':
                 self.claude_busy, self.doing = True, ''         # trabaja a la par de Claude
+                self.count_day()
             elif e == 'done':
                 self.claude_busy, self.doing = False, ''
                 self.start('jump', 30)
                 if not looking:
+                    self.chime()
                     self.say(f'¡Claude terminó! ✓\n{where}', 4)
             elif e == 'need':
                 self.start('wave', 60)
@@ -1764,10 +2211,12 @@ class Claudecito:
                     self.say(f'Claude te necesita 👋\n{where}', 6)
             elif e == 'commit':
                 self.start('clap', 40); self.heart_until = self.t + 50
-                self.say('¡Commit! 🎉', 3)
+                if not self.count_commit() and self.opt('talk') == 'Normal':
+                    self.say('¡Commit! 🎉', 3)
             elif e == 'tests_ok':
                 self.start('clap', 40)
-                self.say('Tests en verde ✓', 3)
+                if self.opt('talk') == 'Normal':
+                    self.say('Tests en verde ✓', 3)
             elif e == 'tests_fail':
                 self.start('nod', 30)
                 self.hint('Tests en rojo. Lo sacamos juntos 💪', '!')
@@ -1776,7 +2225,7 @@ class Claudecito:
         """Claudecito te cuenta qué permiso pide Claude: un globo con piquito que sale de él y lo sigue.
         Solo informa; se aprueba o rechaza en Claude Code."""
         self.close_perm()
-        if self.pop_open():                                     # no tapa tu ventana: te hace señas y lo muestra al cerrarla
+        if self.pop_open() or self.hidden:                      # no tapa tu ventana ni tu juego: lo muestra después
             self.perm_queued = (ev, where)
             self.start('wave', 80)
             return
@@ -2193,6 +2642,8 @@ class Claudecito:
             top = sorted(set(seen.get(k, [])), key=lambda x: -seen[k].count(x))[:3]
             if top:
                 bits.append(f'{label.lower()}: ' + ', '.join(top))
+        for show, ep in list(self.data.get('episodes', {}).items())[-3:]:
+            bits.append(f'va por el {ep} de {show}')
         return '; '.join(bits)
 
     def suggest_fun(self, evening=False):
@@ -2204,11 +2655,14 @@ class Claudecito:
         when = 'para su noche, después de trabajar' if evening else 'para una pausa de 15 minutos en su trabajo'
         prompt = (self.context() + f'Sus gustos: {likes}.\nPropón UNA actividad concreta y buena {when}, basada en sus gustos: '
                   'un capítulo, un directo, una película parecida a las que le gustan, música, un snack o salir a caminar. '
+                  'Si sabes en qué capítulo va de una serie, propón seguir con el siguiente. '
                   'Si recomiendas algo nuevo, que sea real y conocido, y di en pocas palabras por qué le gustaría. '
                   'Máximo 160 caracteres, cálido, en español, sin comillas.')
 
         def done(ans):
+            eps = list(self.data.get('episodes', {}).items())
             fallback = random.choice([x for x in (
+                f'¿Seguimos con {eps[-1][0]}? Vas por el {eps[-1][1]}.' if eps else '',
                 f'¿Un capítulo de {self.profile().get("series")}?' if self.profile().get('series') else '',
                 f'¿Vemos qué hace {self.profile().get("creators")}?' if self.profile().get('creators') else '',
                 f'¿Y si pones {self.music_taste()} y caminas un ratito?' if self.music_taste() else '') if x] or ['¿Una caminata corta?'])
@@ -2268,9 +2722,9 @@ class Claudecito:
     def place_popup(self, win):
         """Pega la ventana a Claudecito: encima de su cabeza (o debajo si no cabe) con un piquito que lo señala."""
         win.update_idletasks()
-        pw, ph, sw = win.winfo_reqwidth(), win.winfo_reqheight(), self.root.winfo_screenwidth()
+        pw, ph, mo = win.winfo_reqwidth(), win.winfo_reqheight(), self.mon()
         cx, head = self.x + self.w / 2, int(self.y + (ROWS - 12) * S)
-        wx = min(max(4, int(cx - pw / 2)), sw - pw - 4)
+        wx = min(max(mo.left + 4, int(cx - pw / 2)), mo.right - pw - 4)
         up = head - ph - 12 >= 0                                # cabe arriba
         wy = head - ph - 12 if up else int(self.y + self.h + 10)
         win.geometry(f'+{wx}+{wy}')
@@ -2500,10 +2954,13 @@ def _selftest():
     ev = hook_event({'hook_event_name': 'PermissionRequest', 'tool_name': 'Bash', 'tool_input': {'command': 'npm install'}})
     assert ev['e'] == 'perm' and ev['detail'] == 'npm install' and ev['what'] == 'usando la terminal', ev
     assert tool_words('Bash', {'command': 'npx vitest'})[0] == 'corriendo los tests'
-    assert watching_from_title('(3) Ibai - Twitch') == ('creators', 'Ibai')
+    assert watching_from_title('(3) Ibai - Twitch') == ('creators', 'Ibai', '')
     assert watching_from_title('Twitch - Twitch') is None and watching_from_title('Netflix') is None
-    assert watching_from_title('Watch One Piece - Crunchyroll') == ('series', 'One Piece')
-    assert watching_from_title('Ver Andor | Disney+') == ('series', 'Andor')
+    assert watching_from_title('Watch One Piece - Crunchyroll') == ('series', 'One Piece', '')
+    assert watching_from_title('Watch One Piece Episode 1071 - Crunchyroll') == ('series', 'One Piece', 'capítulo 1071')
+    assert watching_from_title('Ver Andor T1:E5 | Disney+') == ('series', 'Andor', 'T1 E5')
+    assert episode_of('Stranger Things - Season 2 Episode 3') == 'T2 E3' and episode_of('Notas del capítulo') == ''
+    assert watching_from_title('Ver Andor | Disney+') == ('series', 'Andor', '')
     assert tool_words('mcp__1a59c906-04da-521d-bda7__read', {})[0] == 'usando una conexión'
     assert tool_words('mcp__github__create_pr', {})[0] == 'usando github'
     utc = datetime.timezone.utc
