@@ -16,6 +16,10 @@ It is built entirely on Claude Code hooks and the `claude` CLI. Nothing in Claud
 > [!NOTE]
 > A concept proposal by a Claude Code user, with a working Windows prototype. Not an official Anthropic product. The interface is in Spanish or English.
 
+<p align="center">
+  <img src="docs/img/claudecito.gif" alt="Claudecito shows Claude editing a file, then a permission request for npm install stripe, celebrates when Claude is done, and climbs a window" width="608">
+</p>
+
 ## See it
 
 <table>
